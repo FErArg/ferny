@@ -71,6 +71,10 @@ void MessageWindow::appendStatus(const QString &text) {
     }
 }
 
+QString MessageWindow::messagesText() const {
+    return m_messages->toPlainText();
+}
+
 void MessageWindow::appendMessage(const QString &text) {
     if (!text.isEmpty()) {
         m_messages->appendPlainText(stamped(text));

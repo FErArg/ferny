@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/ferny-core",
+    "crates/ferny-agent",
     "crates/ferny-config",
     "crates/ferny-syntax",
     "crates/ferny-search",
@@ -16,7 +17,7 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.6.17"
+version = "0.6.55"
 # A workspace version bump changes each local package's lockfile entry. After
 # editing this value, regenerate Cargo.lock with the pinned toolchain before
 # running the gate's --locked Clippy/test commands.
@@ -30,6 +31,8 @@ publish = false
 # docs/DEPENDENCIES.md (no dependency without justification).
 [workspace.dependencies]
 ferny-core = { path = "crates/ferny-core" }
+ferny-agent = { path = "crates/ferny-agent" }
+agent-client-protocol = "=5.6.1"
 ferny-config = { path = "crates/ferny-config" }
 ferny-syntax = { path = "crates/ferny-syntax" }
 ferny-build = { path = "crates/ferny-build" }
@@ -40,18 +43,18 @@ cxx-qt = "=0.10.0"
 cxx-qt-lib = { version = "=0.10.0", default-features = false }
 cxx-qt-build = "=0.10.0"
 thiserror = "=2.0.21"
-encoding_rs = "=0.8.42"
+encoding_rs = "=0.8.44"
 chardetng = { version = "=1.0.0", default-features = false }
 serde = { version = "=1.0.229", features = ["derive"] }
-toml = "=1.1.8"
-regex = "=1.13.1"
+toml = "=1.2.3"
+regex = "=1.13.2"
 serde_json = "=1.0.154"
 # Lua 5.4 plugin host (H3.2), Lua compiled from source (vendored).
-pulldown-cmark = { version = "=0.13.4", default-features = false, features = ["html"] }
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
 spellbook = "=0.4.2"
-mlua = { version = "=0.12.2", default-features = false, features = ["lua54", "vendored"] }
+mlua = { version = "=0.12.3", default-features = false, features = ["lua54", "vendored"] }
 # tree-sitter (H2.2): runtime and the five grammars of plan v3.
-tree-sitter = "=0.27.1"
+tree-sitter = "=0.27.2"
 tree-sitter-c = "=0.24.2"
 tree-sitter-cpp = "=0.23.4"
 tree-sitter-rust = "=0.24.2"

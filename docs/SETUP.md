@@ -67,7 +67,7 @@ terminal afterwards.
 
 ## 3. Rust
 
-The toolchain is pinned in `rust-toolchain.toml` (Rust 1.99.0 with rustfmt
+The toolchain is pinned in `rust-toolchain.toml` (Rust 1.99.1 with rustfmt
 and clippy). rustup installs it automatically the first time `cargo` runs
 inside the repository; nothing else to do.
 

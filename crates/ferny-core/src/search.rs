@@ -114,6 +114,24 @@ pub fn find(
     }
 }
 
+/// Every non-empty match, in order, as byte ranges, at most `limit` of
+/// them; the flag is `true` when more matches exist. Uses the same filter as
+/// [`find`], so the n-th range is the n-th match `find` steps through.
+pub fn find_all(
+    text: &str,
+    query: &Query,
+    limit: usize,
+) -> Result<(Vec<(usize, usize)>, bool), SearchError> {
+    let regex = query.compile()?;
+    let mut matches = regex
+        .find_iter(text)
+        .filter(|m| !m.is_empty())
+        .map(|m| (m.start(), m.end()));
+    let ranges: Vec<(usize, usize)> = matches.by_ref().take(limit).collect();
+    let truncated = matches.next().is_some();
+    Ok((ranges, truncated))
+}
+
 /// The replacement for the match at `start..end` (regex queries expand
 /// `$1`, `${name}`; plain queries insert `replacement` literally). `None`
 /// if there is no match exactly there.

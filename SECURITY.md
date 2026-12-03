@@ -36,7 +36,7 @@ Supported versions: none yet (pre-release).
 2. **Model**: for new features or boundaries update
    `docs/THREAT-MODEL.md` (skill `threat-modeling`); for critical changes
    record a dated review in the pull request.
-3. **Implement** : no shell strings, confined paths,
+3. **Implement**: no shell strings, confined paths,
    atomic writes, bounded resources, untrusted input everywhere.
 4. **Verify**: tests including negative cases in `test/security/`, static
    analysis, dependency scans, and a gitleaks secret scan before every

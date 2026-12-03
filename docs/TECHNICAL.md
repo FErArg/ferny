@@ -3,7 +3,7 @@
 Stable headings so agents can parse and extend it.
 Unknown values are marked `[TO COMPLETE]` or `not verified`.
 
-- Project: Ferny · Version: 0.6.17 (phase 4 feature) · Doc date: 2026-10-22
+- Project: Ferny · Version: 0.6.55 (phase 4 maintenance) · Doc date: 2026-12-03
 - Review owner: maintainer (ferny@ferarg.com)
 
 ## 1. Executive summary
@@ -125,6 +125,7 @@ There are no AI models. Persistent data:
 | `plugins/<id>/plugin.toml`, `main.lua` (H3.2; 16 KiB / 1 MiB, validated) | TOML, Lua | user config dir | untrusted code | user default |
 | `plugin-grants.toml` (plugin decisions, H3.2; first-use answers, H3.3b) | TOML | user config dir | security-relevant | 0600 |
 | `dictionaries/<lang>.aff`, `.dic` (user, H4.2c; ≤ 32 MiB) and `dictionaries/personal.txt` (user words) | Hunspell, text | user config dir | user data | user default / 0600 |
+| `themes/light.toml`, `themes/dark.toml` (interface colour overrides, v0.6.52; ≤ 64 KiB, `#RRGGBB` for known tokens only, T25) | TOML | user config dir | untrusted input (user) | user default |
 | `ferny.log`, `ferny.log.1` (events, never contents; 1 MiB each, H3.2) | text | user config dir | internal | 0600 |
 | `.ferny/project.toml` (H2.5a; ≤ 64 KiB) | TOML | project folder | untrusted input | as created |
 | Backups (`backups/<key>/<time>-<name>`, H4.2a, off by default) / unsaved buffers | text | user data dir | confidential | 0600 (folders 0700) |

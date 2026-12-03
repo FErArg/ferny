@@ -17,6 +17,22 @@ fn every_embedded_file_parses() {
 }
 
 #[test]
+fn ferny_schemes_pair_with_the_interface_themes() {
+    // `editor.color_scheme = auto` resolves to these (v0.6.51); the UI smoke
+    // test `ui_theme_apply` expects these backgrounds.
+    let catalog = Catalog::builtin();
+    for (id, bg) in [("ferny-light", "#FFFFFF"), ("ferny-dark", "#0B1716")] {
+        let scheme = catalog.scheme(id);
+        assert!(scheme.is_some(), "{id} embedded");
+        assert_eq!(
+            scheme.and_then(|s| s.colors.get("bg")).map(String::as_str),
+            Some(bg),
+            "{id} background"
+        );
+    }
+}
+
+#[test]
 fn every_scheme_has_a_known_licence() {
     for scheme in Catalog::builtin().schemes() {
         assert_ne!(scheme.license, "unknown", "{}", scheme.id);

@@ -28,7 +28,7 @@ github.com/geany/geany). Phase numbers refer to [ROADMAP.md](ROADMAP.md).
 | UI | Sidebar (Symbols, Documents), message window | Qt docks/panels | 1 / 2 |
 | UI | Scribble | Message panel tab | 1 |
 | UI | Embedded terminal (VTE) | `alacritty_terminal` widget (TBD) | 4 |
-| UI | Toolbar editor, keybinding editor, prefs dialog | Fixed built-in Qt toolbar with Lucide icons (H5.1); navigable Preferences in categories General/Editor/Files/Templates/Security over the typed descriptors (H5.2); toolbar customization remains proposed; keybindings remain separately editable; remaining Geany Preferences options being mapped | 1 / H5.2 / proposed |
+| UI | Toolbar editor, keybinding editor, prefs dialog | Fixed built-in Qt toolbar with Lucide icons (H5.1); navigable Preferences in categories General/Appearance/Editor/Files/Templates/Security over the typed descriptors (H5.2; grouped layout v0.6.50); toolbar customization remains proposed; keybindings remain separately editable; remaining Geany Preferences options mapped in the Geany integration proposal | 1 / H5.2 / proposed |
 | UI | Fullscreen, split window (plugin) | Built in: split view done at v0.4.2 | 1 / 2 |
 | Config | Keyfile configs (system + user) | TOML layers + Geany importer | 1 |
 | Other | Printing | Scintilla `FORMATRANGE` / Qt PDF: print, PDF, HTML and LaTeX export done at v0.4.1 | 4 |

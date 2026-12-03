@@ -8,7 +8,8 @@ use std::time::Instant;
 
 use common::TempDir;
 use ferny_core::search::{
-    self, MAX_PATTERN_BYTES, MAX_RESULTS, Query, SearchError, find, replace_all, replacement_for,
+    self, MAX_PATTERN_BYTES, MAX_RESULTS, Query, SearchError, find, find_all, replace_all,
+    replacement_for,
 };
 
 fn plain(pattern: &str) -> Query {
@@ -234,4 +235,66 @@ fn does_not_follow_symlinks_or_read_special_files() {
         .expect("search");
     assert!(result.hits.is_empty());
     assert!(result.files_skipped >= 4);
+}
+
+#[test]
+fn find_all_lists_matches_in_order() {
+    let text = "fill_buffer(buffer); Buffer";
+    let (ranges, truncated) = find_all(text, &plain("buffer"), 10).expect("valid");
+    assert_eq!(ranges, vec![(5, 11), (12, 18), (21, 27)]);
+    assert!(!truncated);
+    let word = Query {
+        whole_word: true,
+        match_case: true,
+        ..plain("buffer")
+    };
+    assert_eq!(find_all(text, &word, 10).expect("valid").0, vec![(12, 18)]);
+}
+
+#[test]
+fn find_all_skips_empty_matches_and_terminates() {
+    let text = "aa\nb\n";
+    assert_eq!(find_all(text, &regex("^"), 10).expect("valid").0, vec![]);
+    assert_eq!(
+        find_all(text, &regex("a*"), 10).expect("valid").0,
+        vec![(0, 2)]
+    );
+}
+
+#[test]
+fn find_all_stops_at_the_limit() {
+    let text = "x".repeat(50);
+    let (ranges, truncated) = find_all(&text, &plain("x"), 20).expect("valid");
+    assert_eq!(ranges.len(), 20);
+    assert!(truncated);
+    let (ranges, truncated) = find_all(&text, &plain("x"), 50).expect("valid");
+    assert_eq!(ranges.len(), 50);
+    assert!(!truncated);
+}
+
+#[test]
+fn find_all_rejects_bad_patterns() {
+    assert_eq!(find_all("x", &plain(""), 10), Err(SearchError::BadLength));
+    let long = "a".repeat(MAX_PATTERN_BYTES + 1);
+    assert_eq!(
+        find_all("x", &plain(&long), 10),
+        Err(SearchError::BadLength)
+    );
+    assert_eq!(
+        find_all("x", &regex("("), 10),
+        Err(SearchError::InvalidPattern)
+    );
+}
+
+#[test]
+fn find_all_agrees_with_find() {
+    let text = "ñandú buffer ñ buffer\nbuffer ñ";
+    let query = plain("buffer");
+    let (ranges, _) = find_all(text, &query, MAX_RESULTS).expect("valid");
+    let mut from = 0;
+    for &(start, end) in &ranges {
+        let found = find(text, &query, from, true).expect("valid");
+        assert_eq!(found, Some((start, end)));
+        from = end;
+    }
 }

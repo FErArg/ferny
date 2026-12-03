@@ -1,0 +1,42 @@
+# Ferny interface theme: light (the default).
+# Colours derive from the brand palette in docs/palette.txt (Sage Green
+# #599A5A, Dark Teal #0A3336 / #0D403E), adjusted only where contrast
+# requires it; crates/ferny-config/src/theme.rs tests every text/surface
+# pair at 4.5:1 or more. Values: #RRGGBB only.
+
+[colors]
+window = "#F6F8F7"
+chrome = "#EEF2F1"
+sidebar = "#F3F6F5"
+raised = "#FFFFFF"
+field = "#FFFFFF"
+hover = "#E3EAE8"
+border = "#D3DCD9"
+border_soft = "#E6ECEA"
+text = "#15211F"
+text_muted = "#4C5E5A"
+text_subtle = "#5A6C68"
+selection = "#CFE3D2"
+accent = "#457846"
+accent_text = "#406E40"
+on_accent = "#FFFFFF"
+info = "#1A6A8C"
+warning = "#8A5200"
+danger = "#B3261E"
+
+# Accent presets (`ui.accent`): each replaces `accent` and `accent_text`;
+# `fern` keeps the values above. Tested like the tokens.
+[accents]
+fern = "#457846"
+teal = "#1F6F78"
+blue = "#2F62B5"
+violet = "#7046B8"
+orange = "#A8510F"
+graphite = "#4F5B5A"
+
+# High contrast (`ui.high_contrast`): stronger borders and secondary text.
+[high_contrast]
+border = "#7A8A86"
+border_soft = "#A9B6B3"
+text_muted = "#2E3D3A"
+text_subtle = "#3E4F4B"

@@ -8,7 +8,7 @@
 # artefact. Only the files whose content changed are copied into a cache
 # under ~/Library/Caches/ferny-package, which also keeps the build tree, so
 # repeated runs rebuild only what changed. The build is offline. Output:
-#   <out>/ferny-v<VERSION>-macos-arm64.dmg, .dmg.sha256 and .cdx.json (SBOM)
+#   <out>/Ferny-v<VERSION>-macos-arm64.dmg, .dmg.sha256 and .cdx.json (SBOM)
 # Existing artefacts are never overwritten or deleted.
 #
 # Release signing (H4.3) comes only from the environment of whoever runs
@@ -56,7 +56,7 @@ fi
 [ "$(uname -s)" = "Darwin" ] || die "macOS only"
 [ "$(uname -m)" = "arm64" ] || die "arm64 only (Homebrew Qt is arm64-only)"
 
-name="ferny-v${version}-macos-arm64"
+name="Ferny-v${version}-macos-arm64"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 dmg="$out/$name.dmg"

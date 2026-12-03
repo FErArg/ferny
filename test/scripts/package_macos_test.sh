@@ -56,20 +56,20 @@ expect "tag must match version" 1 "does not match version" run --ref v9.9.9
 
 if [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then
   mkdir -p "$TMP/out"
-  touch "$TMP/out/ferny-v1.2.3-macos-arm64.dmg"
+  touch "$TMP/out/Ferny-v1.2.3-macos-arm64.dmg"
   expect "existing artefact is kept" 1 "never overwritten" run --ref v1.2.3 --out "$TMP/out"
-  rm "$TMP/out/ferny-v1.2.3-macos-arm64.dmg"
-  touch "$TMP/out/ferny-v1.2.3-macos-arm64.dmg.sha256"
+  rm "$TMP/out/Ferny-v1.2.3-macos-arm64.dmg"
+  touch "$TMP/out/Ferny-v1.2.3-macos-arm64.dmg.sha256"
   expect "existing checksum is kept" 1 "never overwritten" run --ref v1.2.3 --out "$TMP/out"
-  if [ -e "$TMP/out/ferny-v1.2.3-macos-arm64.dmg.sha256" ]; then
+  if [ -e "$TMP/out/Ferny-v1.2.3-macos-arm64.dmg.sha256" ]; then
     echo "ok   checksum still there"; PASSED=$((PASSED + 1))
   else
     echo "FAIL checksum removed"; FAILED=$((FAILED + 1))
   fi
-  touch "$TMP/out/ferny-v1.2.3-macos-arm64.cdx.json"
-  rm "$TMP/out/ferny-v1.2.3-macos-arm64.dmg.sha256"
+  touch "$TMP/out/Ferny-v1.2.3-macos-arm64.cdx.json"
+  rm "$TMP/out/Ferny-v1.2.3-macos-arm64.dmg.sha256"
   expect "existing SBOM is kept" 1 "never overwritten" run --ref v1.2.3 --out "$TMP/out"
-  rm "$TMP/out/ferny-v1.2.3-macos-arm64.cdx.json"
+  rm "$TMP/out/Ferny-v1.2.3-macos-arm64.cdx.json"
   # Release signing (H4.3) is checked before anything is built.
   expect "notarisation needs an identity" 1 "needs FERNY_SIGN_IDENTITY" \
     env FERNY_NOTARY_PROFILE=profile bash "$repo/scripts/package-macos.sh" --ref v1.2.3 --out "$TMP/out"

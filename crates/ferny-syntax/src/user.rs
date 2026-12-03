@@ -230,7 +230,8 @@ impl Catalog {
     }
 }
 
-fn valid_scheme(scheme: &ColorScheme) -> bool {
+/// Checks every field of a user colour scheme; `false` means it is skipped.
+pub fn valid_scheme(scheme: &ColorScheme) -> bool {
     valid_id(&scheme.id)
         && plain(&scheme.name, 128)
         && plain(&scheme.description, 1024)

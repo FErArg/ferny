@@ -1,10 +1,16 @@
 #include "mainwindow.h"
 
+#include "quickpicker.h"
+#include "toasts.h"
+
+#include "agentpanel.h"
 #include "fernyeditor.h"
 #include "filebrowser.h"
 #include "findbar.h"
+#include "mainwindow_helpers.h"
 #include "messagewindow.h"
 #include "preferences.h"
+#include "theme.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -49,6 +55,7 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTextBrowser>
@@ -59,6 +66,7 @@
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <algorithm>
 
@@ -68,10 +76,6 @@ namespace ferny {
 
 namespace {
 
-// Indicators: 8-10 diagnostics, 11 marked occurrences (FernyEditor),
-// 12 misspelled words (H4.2c).
-constexpr uptr_t kSpellIndicator = 12;
-
 // Titles come from the core as English source strings (the core never
 // produces translated prose); the UI translates them in this context.
 QString translatedTitle(const QString &source) {
@@ -79,6 +83,67 @@ QString translatedTitle(const QString &source) {
     return QCoreApplication::translate("ferny::commands", utf8.constData());
 }
 
+// A slim dock header (v0.6.53): small title and a close button. The dock
+// stays movable: mouse presses on the title fall through to QDockWidget.
+void slimDockHeader(QDockWidget *dock) {
+    auto *header = new QWidget(dock);
+    header->setObjectName(QStringLiteral("dockHeader"));
+    header->setAttribute(Qt::WA_StyledBackground);
+    auto *row = new QHBoxLayout(header);
+    row->setContentsMargins(10, 3, 4, 3);
+    auto *title = new QLabel(dock->windowTitle(), header);
+    QFont font = title->font();
+    font.setBold(true);
+    font.setCapitalization(QFont::AllUppercase);
+    font.setPointSizeF(font.pointSizeF() * 0.85);
+    title->setFont(font);
+    row->addWidget(title, 1);
+    auto *close = new QToolButton(header);
+    close->setIcon(themedIcon(QStringLiteral(":/lucide/x.svg")));
+    close->setIconSize(QSize(14, 14));
+    close->setAutoRaise(true);
+    close->setToolTip(QCoreApplication::translate("ferny::MainWindow", "Close"));
+    close->setAccessibleName(
+        QCoreApplication::translate("ferny::MainWindow", "Close %1").arg(dock->windowTitle()));
+    row->addWidget(close);
+    QObject::connect(close, &QToolButton::clicked, dock, &QDockWidget::close);
+    QObject::connect(dock, &QDockWidget::windowTitleChanged, title, &QLabel::setText);
+    dock->setTitleBarWidget(header);
+}
+
+// A titled section of the Explorer that folds to its header.
+QWidget *explorerSection(const QString &title, QWidget *content, QVBoxLayout *column) {
+    auto *section = new QWidget(column->parentWidget());
+    auto *layout = new QVBoxLayout(section);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto *header = new QToolButton(section);
+    header->setObjectName(QStringLiteral("sectionHeader"));
+    header->setText(title);
+    header->setCheckable(true);
+    header->setChecked(true);
+    header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    header->setIconSize(QSize(14, 14));
+    header->setIcon(themedIcon(QStringLiteral(":/lucide/chevron-down.svg")));
+    content->setParent(section);
+    layout->addWidget(header);
+    layout->addWidget(content, 1);
+    column->addWidget(section, 1);
+    QObject::connect(
+        header, &QToolButton::toggled, section, [header, content, column, section](bool open) {
+            content->setVisible(open);
+            column->setStretchFactor(section, open ? 1 : 0);
+            header->setIcon(themedIcon(open ? QStringLiteral(":/lucide/chevron-down.svg")
+                                            : QStringLiteral(":/lucide/chevron-right.svg")));
+        });
+    return section;
+}
+
+}  // namespace
+
+// Defined here, declared in mainwindow_helpers.h (shared with
+// mainwindow_project.cpp).
 QString eolName(EolMode mode) {
     switch (mode) {
         case EolMode::CrLf:
@@ -90,8 +155,6 @@ QString eolName(EolMode mode) {
     }
     return QStringLiteral("LF");
 }
-
-}  // namespace
 
 MainWindow::MainWindow(FernyCore &core, QWidget *parent)
     : QMainWindow(parent),
@@ -116,6 +179,7 @@ MainWindow::MainWindow(FernyCore &core, QWidget *parent)
     m_tabs->setTabsClosable(true);
     m_tabs->setMovable(true);
     m_tabs->tabBar()->installEventFilter(this);
+    m_tabs->tabBar()->setMouseTracking(true);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) { closeTab(index); });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this]() {
         updateTitle();
@@ -126,18 +190,29 @@ MainWindow::MainWindow(FernyCore &core, QWidget *parent)
         if (m_spellTimer) {
             m_spellTimer->start();
         }
+        if (m_searchTimer && m_findBar->isVisible()) {
+            placeFindBar();
+            m_searchTimer->start();
+        }
         refreshToolbarActions();
+        updateTabCloseButtons();
     });
     connect(m_tabs->tabBar(), &QTabBar::tabMoved, this, [this]() { refreshDocuments(); });
     // Tabs with the find bar under them.
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
+    m_centralLayout = layout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     // Restricted-mode banner (R1), shown after the first blocked action.
     m_banner = new QWidget(central);
+    m_banner->setObjectName(QStringLiteral("restrictedBanner"));
+    m_banner->setAttribute(Qt::WA_StyledBackground);
     auto *bannerLayout = new QHBoxLayout(m_banner);
-    bannerLayout->setContentsMargins(8, 4, 8, 4);
+    bannerLayout->setContentsMargins(12, 6, 8, 6);
+    m_bannerIcon = new QLabel(m_banner);
+    m_bannerIcon->setObjectName(QStringLiteral("bannerIcon"));
+    bannerLayout->addWidget(m_bannerIcon);
     auto *bannerText =
         new QLabel(tr("Restricted mode: this folder is not trusted, so Make, project commands and "
                       "programs from the folder are blocked."),
@@ -145,33 +220,79 @@ MainWindow::MainWindow(FernyCore &core, QWidget *parent)
     bannerText->setWordWrap(true);
     auto *bannerTrust = new QPushButton(tr("Trust Folder…"), m_banner);
     auto *bannerClose = new QToolButton(m_banner);
-    bannerClose->setText(QStringLiteral("×"));
+    bannerClose->setIcon(themedIcon(QStringLiteral(":/lucide/x.svg")));
+    bannerClose->setIconSize(QSize(14, 14));
     bannerClose->setAutoRaise(true);
-    bannerClose->setToolTip(tr("Close"));
+    bannerClose->setToolTip(tr("Dismiss for this window"));
+    bannerClose->setAccessibleName(tr("Dismiss for this window"));
     bannerLayout->addWidget(bannerText, 1);
     bannerLayout->addWidget(bannerTrust);
     bannerLayout->addWidget(bannerClose);
-    m_banner->setAutoFillBackground(true);
-    m_banner->setBackgroundRole(QPalette::ToolTipBase);
-    m_banner->setForegroundRole(QPalette::ToolTipText);
     m_banner->hide();
     connect(bannerTrust, &QPushButton::clicked, this, &MainWindow::trustFolder);
-    connect(bannerClose, &QToolButton::clicked, m_banner, &QWidget::hide);
+    // Dismissed for this window only; the trust chip keeps showing the state.
+    connect(bannerClose, &QToolButton::clicked, this, [this]() {
+        m_bannerDismissed = true;
+        m_banner->hide();
+    });
     layout->addWidget(m_banner);
+    // Breadcrumb (v0.6.54): folder › file › symbol; a click lists symbols.
+    m_breadcrumb = new QPushButton(central);
+    m_breadcrumb->setObjectName(QStringLiteral("breadcrumb"));
+    m_breadcrumb->setFlat(true);
+    m_breadcrumb->setFocusPolicy(Qt::NoFocus);
+    m_breadcrumb->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_breadcrumb->setToolTip(tr("Go to Symbol"));
+    connect(m_breadcrumb, &QPushButton::clicked, this,
+            [this]() { m_core.invokeCommand(QStringLiteral("search.goto_symbol")); });
+    layout->addWidget(m_breadcrumb);
     m_splitter = new QSplitter(central);
     m_splitter->addWidget(m_tabs);
     layout->addWidget(m_splitter, 1);
     layout->addWidget(m_findBar);
     setCentralWidget(central);
+    m_picker = new QuickPicker(this);
+    m_toasts = new ToastStack(m_splitter);
     connect(m_findBar, &FindBar::findNext, this, [this]() { findInEditor(true); });
     connect(m_findBar, &FindBar::findPrevious, this, [this]() { findInEditor(false); });
     connect(m_findBar, &FindBar::replaceOne, this, &MainWindow::replaceOne);
     connect(m_findBar, &FindBar::replaceAll, this, &MainWindow::replaceAllInEditor);
     connect(m_findBar, &FindBar::closed, this, [this]() {
+        hideCornerPicker();
+        m_searchTimer->stop();
+        clearSearchMarks();
         if (FernyEditor *editor = currentEditor()) {
             editor->setFocus();
         }
     });
+    m_searchTimer = new QTimer(this);
+    m_searchTimer->setSingleShot(true);
+    m_searchTimer->setInterval(150);
+    connect(m_searchTimer, &QTimer::timeout, this, &MainWindow::refreshSearch);
+    m_findBar->installEventFilter(this);
+    connect(m_findBar, &FindBar::floatingRequested, this, [this](bool floating) {
+        m_core.setSetting(QStringLiteral("ui.find_bar_position"),
+                          floating ? QStringLiteral("floating") : QStringLiteral("bottom"));
+        placeFindBar();
+    });
+    connect(m_findBar, &FindBar::cornerDragStarted, this, [this]() { showCornerPicker(false); });
+    connect(m_findBar, &FindBar::cornerPickRequested, this, [this]() { showCornerPicker(true); });
+    connect(m_findBar, &FindBar::cornerDragFinished, this, [this](const QPoint &globalPos) {
+        QWidget *zone = m_cornerPicker && m_cornerPicker->isVisible()
+                            ? m_cornerPicker->childAt(m_cornerPicker->mapFromGlobal(globalPos))
+                            : nullptr;
+        const QString corner = zone ? zone->property("corner").toString() : QString();
+        if (corner.isEmpty()) {
+            hideCornerPicker();
+        } else {
+            chooseCorner(corner);
+        }
+    });
+    connect(m_findBar, &FindBar::queryChanged, this, [this]() {
+        m_searchJump = true;
+        m_searchTimer->start();
+    });
+    updateFindBarHints();
 
     // Find in files results, a tab of the message window.
     m_results->setColumnCount(3);
@@ -183,15 +304,94 @@ MainWindow::MainWindow(FernyCore &core, QWidget *parent)
     resize(1100, 760);
     // Status bar fields, as in Geany: position, selection, indentation,
     // encoding, line ending, filetype, state.
-    for (QLabel *field : {m_position, m_selection, m_indentation, m_encoding, m_eol, m_filetype,
-                          m_documentState, m_trust}) {
+    // v0.6.53: document state (read-only, modified, errors, warnings) on the
+    // left; position and format on the right, then the trust chip, which is
+    // never hidden.
+    m_documentState->setTextFormat(Qt::PlainText);
+    statusBar()->addWidget(m_documentState);
+    for (QLabel *field :
+         {m_position, m_selection, m_indentation, m_encoding, m_eol, m_filetype, m_trust}) {
         field->setTextFormat(Qt::PlainText);
         statusBar()->addPermanentWidget(field);
     }
+    m_trust->setObjectName(QStringLiteral("trustChip"));
     createDocks();
     createMenus();
     createToolbar();
+    setupUnifiedTitleBar();
+    applyInterfaceTheme();
+    // "Theme from System" follows the system appearance while Ferny runs.
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this]() {
+        if (m_core.settingValue(QStringLiteral("ui.theme")) == QStringLiteral("system")) {
+            applyInterfaceTheme();
+        }
+    });
     addTab(m_core.newDocument());
+}
+
+void MainWindow::applyInterfaceTheme() {
+    const QString setting = m_core.settingValue(QStringLiteral("ui.theme"));
+    if (!ferny::applyTheme(
+            m_core, ferny::themeVariant(setting), m_core.settingValue(QStringLiteral("ui.accent")),
+            m_core.settingValue(QStringLiteral("ui.high_contrast")) == QStringLiteral("true"),
+            m_configDir)) {
+        // Fail closed: the previous look stays.
+        statusBar()->showMessage(tr("The interface theme could not be applied."));
+    }
+    const QString checkedId = QStringLiteral("view.theme_") + setting;
+    for (QAction *action : findChildren<QAction *>()) {
+        if (action->objectName().startsWith(QStringLiteral("view.theme_"))) {
+            action->setChecked(action->objectName() == checkedId);
+        }
+    }
+    // The banner's icon takes the theme's warning colour.
+    if (m_bannerIcon) {
+        m_bannerIcon->setPixmap(tintedPixmap(QStringLiteral(":/lucide/info.svg"), QSize(16, 16),
+                                             themeColor(QStringLiteral("warning")),
+                                             devicePixelRatioF()));
+    }
+    // The automatic scheme follows the theme.
+    setColorScheme(m_scheme);
+}
+
+void MainWindow::setInterfaceTheme(const QString &setting) {
+    if (m_core.setSetting(QStringLiteral("ui.theme"), setting)) {
+        applyInterfaceTheme();
+        saveSettings();
+    }
+}
+
+QString MainWindow::effectiveScheme() const {
+    if (m_scheme != QStringLiteral("auto")) {
+        return m_scheme;
+    }
+    return ferny::activeThemeVariant() == QStringLiteral("dark") ? QStringLiteral("ferny-dark")
+                                                                 : QStringLiteral("ferny-light");
+}
+
+void MainWindow::setAgentTrustFile(const QString &path) {
+    m_agentTrustFile = path;
+    m_agent->setTrustFile(path);
+}
+
+void MainWindow::trustAgentFolder() {
+    const QString root = m_files->root();
+    if (root.isEmpty()) {
+        showMessage(tr("Open a folder in the Files sidebar first."));
+        return;
+    }
+    if (QMessageBox::question(this, tr("Trust Folder"),
+                              tr("Trust this folder so the agent can work in it? Trusted folders "
+                                 "may run build commands and tools.")) != QMessageBox::Yes) {
+        return;
+    }
+    if (m_core.trustFolder(root) != TrustStatus::Trusted) {
+        showMessage(tr("The folder could not be trusted."));
+        return;
+    }
+    // Reload the saved trust file so the panel sees the new folder.
+    m_agent->setTrustFile(m_agentTrustFile);
+    showMessage(tr("Folder trusted. Start the agent again."));
 }
 
 void MainWindow::createDocks() {
@@ -201,14 +401,22 @@ void MainWindow::createDocks() {
     m_sidebarDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
     m_sidebar = new QTabWidget(m_sidebarDock);
     m_sidebar->setDocumentMode(true);
-    m_documents = new QListWidget(m_sidebar);
+    // Explorer (v0.6.53): open documents and the folder, each folding to
+    // its header, on one page.
+    auto *explorer = new QWidget(m_sidebar);
+    auto *explorerColumn = new QVBoxLayout(explorer);
+    explorerColumn->setContentsMargins(0, 0, 0, 0);
+    explorerColumn->setSpacing(0);
+    m_documents = new QListWidget(explorer);
     m_documents->setUniformItemSizes(true);
-    m_sidebar->addTab(m_documents, tr("Documents"));
-    m_files = new FileBrowser(m_core, m_sidebar);
+    m_documents->setFrameShape(QFrame::NoFrame);
+    explorerSection(tr("Open Documents"), m_documents, explorerColumn);
+    m_files = new FileBrowser(m_core, explorer);
     m_files->setShowHidden(m_core.settingValue(QStringLiteral("files.browser_show_hidden")) ==
                            QStringLiteral("true"));
     m_files->setRoot(QString());
-    m_sidebar->addTab(m_files, tr("Files"));
+    explorerSection(tr("Folder"), m_files, explorerColumn);
+    m_sidebar->addTab(explorer, tr("Explorer"));
     // Symbols (H2.2): grouped by kind, rebuilt after edits settle.
     m_symbols = new QTreeWidget(m_sidebar);
     m_symbols->setHeaderHidden(true);
@@ -237,7 +445,8 @@ void MainWindow::createDocks() {
     connect(&m_core, &FernyCore::lspAnswer, this, &MainWindow::onLspAnswer);
     connect(&m_core, &FernyCore::lspServerStopped, this, [this](const QString &name, bool crashed) {
         if (crashed) {
-            showMessage(tr("The language server %1 stopped.").arg(m_core.displayName(name)));
+            showMessage(tr("The language server %1 stopped.").arg(m_core.displayName(name)),
+                        Severity::Error);
         }
     });
     connect(m_symbols, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
@@ -247,6 +456,7 @@ void MainWindow::createDocks() {
         }
     });
     m_sidebarDock->setWidget(m_sidebar);
+    slimDockHeader(m_sidebarDock);
     addDockWidget(Qt::LeftDockWidgetArea, m_sidebarDock);
     resizeDocks({m_sidebarDock}, {220}, Qt::Horizontal);
     connect(m_documents, &QListWidget::currentRowChanged, this, [this](int row) {
@@ -298,6 +508,7 @@ void MainWindow::createDocks() {
     m_messageDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
     m_messageWindow = new MessageWindow(m_results, m_core.maxScribbleBytes(), m_messageDock);
     m_messageDock->setWidget(m_messageWindow);
+    slimDockHeader(m_messageDock);
     addDockWidget(Qt::BottomDockWidgetArea, m_messageDock);
     resizeDocks({m_messageDock}, {160}, Qt::Vertical);
     connect(statusBar(), &QStatusBar::messageChanged, m_messageWindow,
@@ -319,8 +530,24 @@ void MainWindow::createDocks() {
         }
     });
     m_previewDock->setWidget(m_preview);
+    slimDockHeader(m_previewDock);
     addDockWidget(Qt::RightDockWidgetArea, m_previewDock);
     m_previewDock->hide();
+
+    m_agentDock = new QDockWidget(tr("Agent"), this);
+    m_agentDock->setObjectName(QStringLiteral("agentDock"));
+    m_agentDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
+    m_agent = new AgentPanelWidget(m_agentDock);
+    m_agentDock->setWidget(m_agent);
+    slimDockHeader(m_agentDock);
+    connect(m_agent, &ferny::AgentPanelWidget::trustRequested, this, &MainWindow::trustAgentFolder);
+    addDockWidget(Qt::RightDockWidgetArea, m_agentDock);
+    m_agentDock->hide();
+    // The agent's session root is the Files root: the workspace it may touch.
+    connect(m_files, &FileBrowser::rootChanged, m_agent, &AgentPanelWidget::setWorkspaceRoot);
+    if (!m_files->root().isEmpty()) {
+        m_agent->setWorkspaceRoot(m_files->root());
+    }
     m_previewTimer = new QTimer(this);
     m_previewTimer->setSingleShot(true);
     m_previewTimer->setInterval(300);
@@ -354,9 +581,20 @@ QString MainWindow::previewText() const {
     return m_previewDock->isHidden() ? QString() : m_preview->toPlainText();
 }
 
-void MainWindow::showMessage(const QString &text) {
+void MainWindow::showMessage(const QString &text, Severity severity) {
     m_messageWindow->appendMessage(text);
     statusBar()->showMessage(text);
+    if (severity != Severity::Info && m_toasts) {
+        m_toasts->push(text, severity == Severity::Error);
+    }
+}
+
+QString MainWindow::smokeToast(const QString &text) {
+    showMessage(text, Severity::Error);
+    const bool mirrored = m_messageWindow->messagesText().contains(text);
+    return QStringLiteral("count=%1 mirrored=%2")
+        .arg(m_toasts->count())
+        .arg(mirrored ? QStringLiteral("yes") : QStringLiteral("no"));
 }
 
 void MainWindow::refreshDocuments() {
@@ -370,7 +608,7 @@ void MainWindow::refreshDocuments() {
         const QString path = m_core.documentPath(editor->documentId());
         const QString name =
             path.isEmpty() ? tr("Untitled") : m_core.displayName(QFileInfo(path).fileName());
-        auto *item = new QListWidgetItem(editor->isModified() ? QStringLiteral("*") + name : name);
+        auto *item = new QListWidgetItem(editor->isModified() ? name + QStringLiteral(" ●") : name);
         item->setToolTip(path.isEmpty() ? QString() : m_core.displayName(path));
         item->setData(Qt::UserRole, QVariant::fromValue(editor->documentId()));
         m_documents->addItem(item);
@@ -437,6 +675,13 @@ QStringList MainWindow::documentNames() const {
         names.append(m_documents->item(row)->text());
     }
     return names;
+}
+
+QString MainWindow::trustChipState() const {
+    return QStringLiteral("%1 visible=%2")
+        .arg(m_trust->property("trusted").toBool() ? QStringLiteral("trusted")
+                                                   : QStringLiteral("restricted"),
+             m_trust->isHidden() ? QStringLiteral("no") : QStringLiteral("yes"));
 }
 
 QStringList MainWindow::statusFields() const {
@@ -511,6 +756,16 @@ void MainWindow::createMenus() {
                 connect(
                     m_previewDock, &QDockWidget::visibilityChanged, action,
                     [action, dock = m_previewDock]() { action->setChecked(!dock->isHidden()); });
+            } else if (commandId == QStringLiteral("view.agent_panel")) {
+                action->setCheckable(true);
+                connect(m_agentDock, &QDockWidget::visibilityChanged, action,
+                        [action, dock = m_agentDock]() { action->setChecked(!dock->isHidden()); });
+            } else if (commandId.startsWith(QStringLiteral("view.theme_"))) {
+                action->setCheckable(true);
+                if (!m_themeGroup) {
+                    m_themeGroup = new QActionGroup(this);
+                }
+                m_themeGroup->addAction(action);
             } else if (commandId == QStringLiteral("app.preferences")) {
                 action->setMenuRole(QAction::PreferencesRole);
             }
@@ -530,6 +785,13 @@ void MainWindow::createMenus() {
             menu->addSeparator();
             m_schemeMenu = menu->addMenu(tr("&Color Scheme"));
             auto *group = new QActionGroup(m_schemeMenu);
+            QAction *automatic = m_schemeMenu->addAction(tr("Automatic (Follows the Theme)"));
+            automatic->setCheckable(true);
+            automatic->setData(QStringLiteral("auto"));
+            group->addAction(automatic);
+            connect(automatic, &QAction::triggered, this,
+                    [this]() { setColorScheme(QStringLiteral("auto")); });
+            m_schemeMenu->addSeparator();
             const QStringList schemes = m_core.colorSchemeIds();
             for (const QString &id : schemes) {
                 QAction *action = m_schemeMenu->addAction(m_core.colorSchemeName(id));
@@ -619,7 +881,7 @@ void MainWindow::createToolbar() {
         if (title.isEmpty()) {
             continue;
         }
-        QAction *action = m_toolbar->addAction(QIcon(iconPath), QString());
+        QAction *action = m_toolbar->addAction(ferny::themedIcon(iconPath), QString());
         action->setObjectName(commandId);
         action->setToolTip(translatedTitle(title).remove(QLatin1Char('&')));
         action->setStatusTip(translatedTitle(title).remove(QLatin1Char('&')));
@@ -631,6 +893,58 @@ void MainWindow::createToolbar() {
         });
         m_toolbarCommandIds.append(commandId);
     }
+    // v0.6.55: a Quick Open field centred in the free space.
+    const auto spacer = [this]() {
+        auto *space = new QWidget(m_toolbar);
+        space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        space->setAttribute(Qt::WA_TransparentForMouseEvents);  // drags reach the toolbar
+        m_toolbar->addWidget(space);
+    };
+    spacer();
+    auto *quick = new QPushButton(ferny::themedIcon(QStringLiteral(":/lucide/search.svg")),
+                                  QString(), m_toolbar);
+    quick->setObjectName(QStringLiteral("quickOpenField"));
+    const QStringList keys = m_core.commandShortcuts(QStringLiteral("app.quick_open"));
+    const QString hint = keys.isEmpty()
+                             ? QString()
+                             : QKeySequence(keys.constFirst()).toString(QKeySequence::NativeText);
+    quick->setText(tr("Quick Open") + (hint.isEmpty() ? QString() : QStringLiteral("   ") + hint));
+    quick->setAccessibleName(tr("Quick Open"));
+    quick->setToolTip(tr("Open documents, symbols, lines and commands"));
+    quick->setFocusPolicy(Qt::NoFocus);
+    quick->setMinimumWidth(240);
+    connect(quick, &QPushButton::clicked, this, [this]() { quickOpen(QString()); });
+    m_toolbar->addWidget(quick);
+    spacer();
+}
+
+QString MainWindow::titleBarState() const {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    const bool unified = windowFlags().testFlag(Qt::ExpandedClientAreaHint);
+#else
+    const bool unified = false;
+#endif
+    // The toolbar must start below the title strip (the safe area).
+    const int top = m_toolbar->mapTo(this, QPoint(0, 0)).y();
+    return QStringLiteral("unified=%1 clear=%2")
+        .arg(unified ? QStringLiteral("yes") : QStringLiteral("no"))
+        .arg(top >= contentsMargins().top() ? QStringLiteral("yes") : QStringLiteral("no"));
+}
+
+void MainWindow::setupUnifiedTitleBar() {
+    // v0.6.55, macOS only: the title bar loses its own background, so it
+    // takes the theme's window colour and reads as one surface with the
+    // toolbar. The contents stay below it (Qt keeps the safe area), so
+    // nothing sits under the window buttons or the title. Other systems
+    // and older Qt keep the native title bar.
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    if (m_core.settingValue(QStringLiteral("ui.unified_title_bar")) != QStringLiteral("true")) {
+        return;
+    }
+    setWindowFlag(Qt::ExpandedClientAreaHint);
+    setWindowFlag(Qt::NoTitleBarBackgroundHint);
+    installEventFilter(this);  // the title strip is now ours: it moves the window
+#endif
 }
 
 void MainWindow::refreshToolbarActions() {
@@ -656,9 +970,11 @@ bool MainWindow::toolbarIconsAvailable() const {
     if (!m_toolbar || m_toolbar->actions().isEmpty()) {
         return false;
     }
+    // Command actions carry their id; widgets (spacers, Quick Open) do not.
     return std::all_of(
-        m_toolbar->actions().cbegin(), m_toolbar->actions().cend(),
-        [](const QAction *action) { return action->isSeparator() || !action->icon().isNull(); });
+        m_toolbar->actions().cbegin(), m_toolbar->actions().cend(), [](const QAction *action) {
+            return action->isSeparator() || action->data().isNull() || !action->icon().isNull();
+        });
 }
 
 void MainWindow::applyEditingOptions(FernyEditor *editor) {
@@ -734,6 +1050,7 @@ void MainWindow::saveSettings() {
 
 void MainWindow::setConfigDir(const QString &dir) {
     m_configDir = dir;
+    applyInterfaceTheme();  // the user's theme overrides live there (T25)
     m_spellCheck = m_core.settingValue(QStringLiteral("spell.enabled")) == QStringLiteral("true");
     if (m_spellCheck) {
         loadSpeller();
@@ -855,6 +1172,10 @@ void MainWindow::showEditorMenu(FernyEditor *editor, const QPoint &pos) {
 }
 
 void MainWindow::applySettings() {
+    if (m_findBar->isVisible()) {
+        placeFindBar();
+    }
+    applyInterfaceTheme();
     m_scheme = m_core.settingValue(QStringLiteral("editor.color_scheme"));
     setShowInvisible(m_core.settingValue(QStringLiteral("editor.show_invisible")) ==
                      QStringLiteral("true"));
@@ -878,18 +1199,21 @@ void MainWindow::applySettings() {
 }
 
 void MainWindow::showPreferences() {
-    PreferencesDialog dialog(m_core, this);
+    // Changes apply immediately (v0.6.52): every edit is saved and applied.
+    PreferencesDialog dialog(m_core, this, m_configDir);
     connect(&dialog, &PreferencesDialog::editShortcutsRequested, this, &MainWindow::showShortcuts);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    if (!dialog.apply().isEmpty()) {
+    connect(&dialog, &PreferencesDialog::settingChanged, this, [this]() {
+        saveSettings();
+        applySettings();
+        refreshToolbarActions();
+    });
+    connect(&dialog, &PreferencesDialog::settingRejected, this, [this]() {
         statusBar()->showMessage(tr("Some values were not valid and were not changed."));
-    }
-    saveSettings();
-    applySettings();
+    });
+    connect(&dialog, &PreferencesDialog::openFileRequested, this,
+            [this](const QString &path) { openFile(path); });
+    dialog.exec();
     updateStatus();  // a folder may have been revoked
-    refreshToolbarActions();
 }
 
 void MainWindow::trustFolder() {
@@ -932,6 +1256,7 @@ void MainWindow::trustFolder() {
         case TrustStatus::Trusted:
             statusBar()->showMessage(tr("Folder trusted."));
             m_banner->hide();
+            updateStatus();
             for (int index = 0; index < m_tabs->count(); ++index) {
                 lspSync(editorAt(index));
             }
@@ -1042,6 +1367,7 @@ void MainWindow::refreshShortcuts() {
                                            : QKeySequence::fromString(keys.constFirst(),
                                                                       QKeySequence::PortableText));
     }
+    updateFindBarHints();
 }
 
 void MainWindow::showShortcuts() {
@@ -1125,9 +1451,8 @@ QString MainWindow::splitSummary() const {
              shared ? QStringLiteral("yes") : QStringLiteral("no"));
 }
 
-namespace {
-
 // Replaces the whole text as one undoable change, keeping the cursor.
+// Declared in mainwindow_helpers.h (shared with mainwindow_lsp.cpp).
 void replaceWholeText(FernyEditor *editor, const QByteArray &text) {
     const quint32 line = editor->cursorLine();
     const quint32 column = editor->cursorColumn();
@@ -1138,8 +1463,6 @@ void replaceWholeText(FernyEditor *editor, const QByteArray &text) {
     editor->send(SCI_ENDUNDOACTION);
     editor->gotoPosition(line, column);
 }
-
-}  // namespace
 
 void MainWindow::applySaveTransforms(FernyEditor *editor) {
     // .editorconfig trim_trailing_whitespace / insert_final_newline, applied
@@ -1197,448 +1520,6 @@ void MainWindow::toggleComment(FernyEditor *editor) {
     }
 }
 
-void MainWindow::openFindBar(bool replace) {
-    FernyEditor *editor = currentEditor();
-    QString seed;
-    if (editor && !editor->send(SCI_GETSELECTIONEMPTY)) {
-        const sptr_t length = editor->send(SCI_GETSELTEXT, 0, 0);
-        QByteArray selected(static_cast<qsizetype>(length) + 1, '\0');
-        editor->send(SCI_GETSELTEXT, 0, reinterpret_cast<sptr_t>(selected.data()));
-        selected.truncate(static_cast<qsizetype>(length));
-        seed = QString::fromUtf8(selected);
-    }
-    m_findBar->open(replace, seed);
-}
-
-bool MainWindow::reportSearch(SearchStatus status) {
-    QString message;
-    switch (status) {
-        case SearchStatus::Found:
-            break;
-        case SearchStatus::NotFound:
-            message = tr("Not found");
-            break;
-        case SearchStatus::InvalidPattern:
-            message = tr("Invalid pattern");
-            break;
-        case SearchStatus::BadLength:
-            message = tr("Enter a pattern");
-            break;
-    }
-    m_findBar->setMessage(message);
-    statusBar()->showMessage(message, 3000);
-    return status == SearchStatus::Found;
-}
-
-bool MainWindow::findInEditor(bool forward) {
-    FernyEditor *editor = currentEditor();
-    if (!editor || m_findBar->pattern().isEmpty()) {
-        openFindBar(false);
-        return false;
-    }
-    const sptr_t from = editor->send(forward ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART);
-    std::int64_t start = 0;
-    std::int64_t end = 0;
-    const SearchStatus status = m_core.findInText(editor->utf8Text(), m_findBar->pattern(),
-                                                  m_findBar->flags(), from, forward, start, end);
-    if (!reportSearch(status)) {
-        return false;
-    }
-    editor->send(SCI_SETSEL, static_cast<uptr_t>(start), end);
-    editor->send(SCI_SCROLLCARET);
-    return true;
-}
-
-void MainWindow::replaceOne() {
-    FernyEditor *editor = currentEditor();
-    if (!editor || editor->send(SCI_GETREADONLY)) {
-        return;
-    }
-    const sptr_t start = editor->send(SCI_GETSELECTIONSTART);
-    const sptr_t end = editor->send(SCI_GETSELECTIONEND);
-    QString replacement;
-    const SearchStatus status =
-        m_core.replacementFor(editor->utf8Text(), m_findBar->pattern(), m_findBar->flags(), start,
-                              end, m_findBar->replacement(), replacement);
-    if (status == SearchStatus::Found) {
-        const QByteArray utf8 = replacement.toUtf8();
-        editor->send(SCI_REPLACESEL, 0, reinterpret_cast<sptr_t>(utf8.constData()));
-    } else if (status != SearchStatus::NotFound) {
-        reportSearch(status);
-        return;
-    }
-    findInEditor(true);
-}
-
-void MainWindow::replaceAllInEditor() {
-    FernyEditor *editor = currentEditor();
-    if (!editor || editor->send(SCI_GETREADONLY)) {
-        return;
-    }
-    QByteArray replaced;
-    qint32 count = 0;
-    const SearchStatus status =
-        m_core.replaceAll(editor->utf8Text(), m_findBar->pattern(), m_findBar->flags(),
-                          m_findBar->replacement(), replaced, count);
-    if (!reportSearch(status)) {
-        return;
-    }
-    // One undoable change; the caret stays where it was.
-    const quint32 line = editor->cursorLine();
-    const quint32 column = editor->cursorColumn();
-    editor->send(SCI_BEGINUNDOACTION);
-    editor->send(SCI_TARGETWHOLEDOCUMENT);
-    editor->send(SCI_REPLACETARGET, static_cast<uptr_t>(replaced.size()),
-                 reinterpret_cast<sptr_t>(replaced.constData()));
-    editor->send(SCI_ENDUNDOACTION);
-    editor->gotoPosition(line, column);
-    m_findBar->setMessage(tr("%n replaced", nullptr, count));
-}
-
-void MainWindow::showFindInFilesDialog() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Find in Files"));
-    auto *pattern = new QLineEdit(m_findBar->pattern(), &dialog);
-    const QString path = m_core.documentPath(documentId());
-    // Inside a project: its base folder and file patterns (H2.5a).
-    const QString base = m_core.projectBase();
-    auto *directory = new QLineEdit(!base.isEmpty()  ? base
-                                    : path.isEmpty() ? QDir::currentPath()
-                                                     : QFileInfo(path).absolutePath(),
-                                    &dialog);
-    auto *files = new QLineEdit(m_core.projectPatterns().join(QLatin1Char(' ')), &dialog);
-    files->setPlaceholderText(tr("All files (e.g. *.c *.h)"));
-    auto *matchCase = new QCheckBox(tr("Match case"), &dialog);
-    auto *wholeWord = new QCheckBox(tr("Whole word"), &dialog);
-    auto *regex = new QCheckBox(tr("Regular expression"), &dialog);
-    const quint32 flags = m_findBar->flags();
-    regex->setChecked((flags & 1u) != 0);
-    matchCase->setChecked((flags & 2u) != 0);
-    wholeWord->setChecked((flags & 4u) != 0);
-    auto *form = new QFormLayout(&dialog);
-    form->addRow(tr("Search for:"), pattern);
-    form->addRow(tr("Directory:"), directory);
-    form->addRow(tr("Files:"), files);
-    form->addRow(matchCase);
-    form->addRow(wholeWord);
-    form->addRow(regex);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    const quint32 chosen = (regex->isChecked() ? 1u : 0u) | (matchCase->isChecked() ? 2u : 0u) |
-                           (wholeWord->isChecked() ? 4u : 0u);
-    if (!startFindInFiles(directory->text(), pattern->text(), chosen, files->text())) {
-        statusBar()->showMessage(tr("Invalid search pattern."));
-    }
-}
-
-bool MainWindow::startFindInFiles(const QString &directory, const QString &pattern, quint32 flags,
-                                  const QString &filePatterns) {
-    const SearchStatus status = m_core.startFindInFiles(directory, pattern, flags, filePatterns);
-    if (status != SearchStatus::Found) {
-        return false;
-    }
-    m_results->clear();
-    m_messageDock->show();
-    m_messageWindow->showResults(tr("Searching…"));
-    return true;
-}
-
-void MainWindow::showFindInFilesResults(int hits, bool truncated, bool cancelled, int searched,
-                                        int skipped) {
-    m_results->clear();
-    QList<QTreeWidgetItem *> items;
-    for (int i = 0; i < hits; ++i) {
-        const CursorPos cursor = m_core.fileHitCursor(i);
-        auto *item = new QTreeWidgetItem(
-            {m_core.fileHitPath(i), QString::number(cursor.line), m_core.fileHitText(i).trimmed()});
-        item->setData(0, Qt::UserRole, cursor.column);
-        items.append(item);
-    }
-    m_results->addTopLevelItems(items);
-    m_results->resizeColumnToContents(1);
-    QString title =
-        tr("%n result(s) in %1 file(s), %2 skipped", nullptr, hits).arg(searched).arg(skipped);
-    if (truncated) {
-        title += tr(" (limit reached)");
-    }
-    if (cancelled) {
-        title += tr(" (cancelled)");
-    }
-    m_messageWindow->showResults(title);
-}
-
-void MainWindow::openFileHit(QTreeWidgetItem *item) {
-    if (item) {
-        openFile(item->text(0), QString(), item->text(1).toUInt(),
-                 item->data(0, Qt::UserRole).toUInt());
-    }
-}
-
-void MainWindow::gotoLine() {
-    FernyEditor *editor = currentEditor();
-    if (!editor) {
-        return;
-    }
-    const int lines = static_cast<int>(editor->send(SCI_GETLINECOUNT));
-    bool ok = false;
-    const int line = QInputDialog::getInt(this, tr("Go to Line"), tr("Line:"),
-                                          static_cast<int>(editor->cursorLine()), 1, lines, 1, &ok);
-    if (ok) {
-        jumpTo(editor->documentId(), static_cast<quint32>(line), 1);
-    }
-}
-
-// --- Build (H2.4) ---------------------------------------------------------------
-
-namespace {
-
-// Output kept in the Compiler tab (maintainer decision, H2.4).
-constexpr qint64 kMaxBuildOutputBytes = 4 * 1024 * 1024;
-constexpr int kMaxBuildOutputLines = 10000;
-// Item data of Compiler lines that point to a file.
-constexpr int kFileRole = Qt::UserRole;
-constexpr int kLineRole = Qt::UserRole + 1;
-constexpr int kColumnRole = Qt::UserRole + 2;
-
-QString quotedArgument(const QString &argument) {
-    return argument.isEmpty() || argument.contains(QLatin1Char(' ')) ||
-                   argument.contains(QLatin1Char('"'))
-               ? QLatin1Char('"') +
-                     QString(argument).replace(QLatin1Char('"'), QStringLiteral("\\\"")) +
-                     QLatin1Char('"')
-               : argument;
-}
-
-}  // namespace
-
-bool MainWindow::buildRunning() const {
-    return m_process && m_process->state() != QProcess::NotRunning;
-}
-
-QStringList MainWindow::compilerLines() const {
-    QStringList lines;
-    const QListWidget *list = m_messageWindow->compiler();
-    for (int row = 0; row < list->count(); ++row) {
-        lines.append(list->item(row)->text());
-    }
-    return lines;
-}
-
-void MainWindow::runBuild(const QString &command) {
-    if (buildRunning()) {
-        statusBar()->showMessage(tr("A command is already running; stop it first."), 3000);
-        return;
-    }
-    FernyEditor *editor = currentEditor();
-    if (!editor) {
-        return;
-    }
-    // As Geany: the file is saved before it is built or run.
-    const quint64 id = editor->documentId();
-    if ((editor->isModified() || !m_core.documentInfo(id).has_path) && !save(editor)) {
-        return;
-    }
-    QString program;
-    QStringList arguments;
-    QString dir;
-    const BuildStatus status =
-        m_core.prepareBuild(editor->filetypeId(), command, m_core.documentPath(id),
-                            editor->cursorLine(), program, arguments, dir);
-    switch (status) {
-        case BuildStatus::Ready:
-            break;
-        case BuildStatus::Untrusted:
-            m_banner->show();
-            showMessage(
-                tr("This folder is not trusted: this command would run the folder's "
-                   "own content (a Makefile, a project command or a program in it)."));
-            if (!m_smoke &&
-                QMessageBox::question(this, tr("Folder Not Trusted"),
-                                      tr("This command would run content from this folder, "
-                                         "which could do anything. Trust the folder?"),
-                                      QMessageBox::Yes | QMessageBox::Cancel,
-                                      QMessageBox::Cancel) == QMessageBox::Yes) {
-                trustFolder();
-            }
-            return;
-        case BuildStatus::NoCommand:
-            showMessage(
-                tr("This filetype has no such command; set one in Build → Set Build "
-                   "Commands…"));
-            return;
-        case BuildStatus::Invalid:
-            showMessage(tr("The command is not valid; fix it in Build → Set Build Commands…"));
-            return;
-        case BuildStatus::NotFound:
-        default:
-            showMessage(tr("The program of this command was not found."));
-            return;
-    }
-    QListWidget *list = m_messageWindow->compiler();
-    list->clear();
-    QStringList shown{quotedArgument(program)};
-    for (const QString &argument : arguments) {
-        shown.append(quotedArgument(argument));
-    }
-    // Every run shows exactly what is executed, and where (decision H2.4).
-    list->addItem(QStringLiteral("$ ") +
-                  m_core.neutraliseOutput(shown.join(QLatin1Char(' ')).toUtf8()));
-    list->addItem(tr("in %1").arg(m_core.neutraliseOutput(dir.toUtf8())));
-    m_messageDock->show();
-    m_messageWindow->showCompiler();
-    m_pendingOutput.clear();
-    m_outputBytes = 0;
-    m_outputTruncated = false;
-    m_buildDir = dir;
-    if (!m_process) {
-        m_process = new QProcess(this);
-        m_process->setProcessChannelMode(QProcess::MergedChannels);
-#ifdef Q_OS_WIN
-        // Build tools are console programs: they run without a window of their own.
-        m_process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
-            constexpr quint32 createNoWindow = 0x0800'0000;  // CREATE_NO_WINDOW (winbase.h)
-            args->flags |= createNoWindow;
-        });
-#endif
-        connect(m_process, &QProcess::readyReadStandardOutput, this,
-                [this]() { appendBuildOutput(m_process->readAllStandardOutput(), false); });
-        connect(m_process, &QProcess::finished, this,
-                [this](int exitCode, QProcess::ExitStatus exitStatus) {
-                    appendBuildOutput(m_process->readAllStandardOutput(), true);
-                    const bool crashed = exitStatus != QProcess::NormalExit;
-                    m_messageWindow->compiler()->addItem(
-                        crashed ? tr("Stopped.") : tr("Finished with exit code %1.").arg(exitCode));
-                    emit buildFinished(crashed ? -1 : exitCode);
-                });
-        connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart) {
-                m_messageWindow->compiler()->addItem(tr("The program could not be started."));
-                emit buildFinished(-1);
-            }
-        });
-        connect(m_messageWindow->compiler(), &QListWidget::itemActivated, this,
-                [this](QListWidgetItem *item) {
-                    openCompilerLine(m_messageWindow->compiler()->row(item));
-                });
-    }
-    m_process->setWorkingDirectory(dir);
-    // Program and arguments only: no shell ever sees the file name (T3).
-    // The log keeps the program, never its arguments (they hold names).
-    m_core.logWrite(QStringLiteral("build"), QStringLiteral("run ") + program);
-    m_process->start(program, arguments, QIODevice::ReadOnly);
-}
-
-void MainWindow::appendBuildOutput(const QByteArray &bytes, bool flush) {
-    m_outputBytes += bytes.size();
-    if (m_outputTruncated) {
-        return;  // keep draining the pipe, show nothing more
-    }
-    m_pendingOutput += bytes;
-    // Whole lines only, so escape sequences and characters are not cut.
-    const qsizetype end = flush ? m_pendingOutput.size() : m_pendingOutput.lastIndexOf('\n') + 1;
-    if (end <= 0) {
-        return;
-    }
-    const QString text = m_core.neutraliseOutput(m_pendingOutput.left(end));
-    m_pendingOutput.remove(0, end);
-    QListWidget *list = m_messageWindow->compiler();
-    const QStringList lines = text.split(QLatin1Char('\n'));
-    for (qsizetype i = 0; i < lines.size(); ++i) {
-        if (i == lines.size() - 1 && lines.at(i).isEmpty()) {
-            break;  // after the final newline
-        }
-        if (list->count() >= kMaxBuildOutputLines || m_outputBytes > kMaxBuildOutputBytes) {
-            m_outputTruncated = true;
-            list->addItem(tr("(output truncated: the program keeps running; use Build → Stop)"));
-            m_pendingOutput.clear();
-            return;
-        }
-        auto *item = new QListWidgetItem(lines.at(i), list);
-        QString file;
-        CursorPos cursor{0, 0};
-        if (m_core.outputLocation(lines.at(i), file, cursor)) {
-            item->setData(kFileRole, file);
-            item->setData(kLineRole, cursor.line);
-            item->setData(kColumnRole, cursor.column);
-            item->setForeground(palette().link());
-        }
-    }
-}
-
-void MainWindow::openCompilerLine(int row) {
-    const QListWidgetItem *item = m_messageWindow->compiler()->item(row);
-    const QString file = item ? item->data(kFileRole).toString() : QString();
-    if (file.isEmpty()) {
-        return;
-    }
-    pushNavigation();
-    openFile(QDir(m_buildDir).absoluteFilePath(file), QString(), item->data(kLineRole).toUInt(),
-             item->data(kColumnRole).toUInt());
-}
-
-void MainWindow::setBuildCommands() {
-    const FernyEditor *editor = currentEditor();
-    const QString filetype = editor ? editor->filetypeId() : QString();
-    if (filetype.isEmpty()) {
-        showMessage(tr("Set a filetype for this document first (Document → Set Filetype)."));
-        return;
-    }
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Build Commands: %1").arg(m_core.filetypeName(filetype)));
-    dialog.resize(560, 0);
-    auto *form = new QFormLayout(&dialog);
-    form->addRow(new QLabel(tr("Placeholders: %f file, %e file without extension, %d folder, "
-                               "%l line. There is no shell: use sh -c \"…\" explicitly."),
-                            &dialog));
-    const QStringList commands{QStringLiteral("compile"), QStringLiteral("build"),
-                               QStringLiteral("lint"), QStringLiteral("execute")};
-    const QStringList labels{tr("Compile:"), tr("Build:"), tr("Lint:"), tr("Execute:")};
-    QList<QLineEdit *> fields;
-    for (qsizetype i = 0; i < commands.size(); ++i) {
-        auto *field = new QLineEdit(m_core.buildTemplate(filetype, commands.at(i)), &dialog);
-        form->addRow(labels.at(i), field);
-        fields.append(field);
-    }
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    QStringList rejected;
-    for (qsizetype i = 0; i < commands.size(); ++i) {
-        const QString text = fields.at(i)->text().trimmed();
-        if (text != m_core.buildTemplate(filetype, commands.at(i)) &&
-            !m_core.setBuildTemplate(filetype, commands.at(i), text)) {
-            rejected.append(labels.at(i));
-        }
-    }
-    if (!rejected.isEmpty()) {
-        showMessage(tr("Not valid and not changed: %1").arg(rejected.join(QStringLiteral(", "))));
-    }
-    if (!m_buildPath.isEmpty() && !m_core.saveBuildCommands(m_buildPath)) {
-        showMessage(tr("The build commands could not be saved."));
-    }
-}
-
-// --- Navigation, completion, palette (H2.3) ----------------------------------
-
-void MainWindow::pushNavigation() {
-    if (const FernyEditor *editor = currentEditor()) {
-        m_back.append({editor->documentId(), editor->cursorLine(), editor->cursorColumn()});
-        if (m_back.size() > 100) {
-            m_back.removeFirst();
-        }
-        m_forward.clear();
-    }
-}
-
 bool MainWindow::jumpTo(quint64 id, quint32 line, quint32 column) {
     for (int index = 0; index < m_tabs->count(); ++index) {
         if (editorAt(index)->documentId() == id) {
@@ -1681,54 +1562,107 @@ int MainWindow::pickItem(const QString &title, const QStringList &items) {
         }
         return -1;
     }
-    QDialog dialog(this);
-    dialog.setWindowTitle(title);
-    dialog.resize(480, 360);
-    auto *filter = new QLineEdit(&dialog);
-    filter->setPlaceholderText(tr("Type to filter"));
-    auto *list = new QListWidget(&dialog);
-    list->addItems(items);
-    list->setCurrentRow(0);
-    auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(filter);
-    layout->addWidget(list, 1);
-    connect(filter, &QLineEdit::textChanged, &dialog, [list](const QString &text) {
-        int first = -1;
-        for (int i = 0; i < list->count(); ++i) {
-            const bool shown = list->item(i)->text().contains(text, Qt::CaseInsensitive);
-            list->item(i)->setHidden(!shown);
-            if (shown && first < 0) {
-                first = i;
+    // The quick picker over the editor (v0.6.54), filtering this list.
+    int chosen = -1;
+    m_picker->exec(m_tabs, QString(), title, [&items, &chosen](const QString &text) {
+        QList<QuickItem> rows;
+        for (int i = 0; i < items.size(); ++i) {
+            if (items.at(i).contains(text, Qt::CaseInsensitive)) {
+                rows.append({items.at(i), QString(), QString(), [&chosen, i]() { chosen = i; }});
             }
         }
-        list->setCurrentRow(first);
+        return rows;
     });
-    connect(filter, &QLineEdit::returnPressed, &dialog, &QDialog::accept);
-    connect(list, &QListWidget::itemActivated, &dialog, &QDialog::accept);
-    if (dialog.exec() != QDialog::Accepted || !list->currentItem() ||
-        list->currentItem()->isHidden()) {
-        return -1;
+    return chosen;
+}
+
+QList<QuickItem> MainWindow::quickItems(const QString &text) {
+    QList<QuickItem> rows;
+    const QChar prefix = text.isEmpty() ? QChar() : text.at(0);
+    const bool prefixed =
+        prefix == QLatin1Char('>') || prefix == QLatin1Char('@') || prefix == QLatin1Char(':');
+    const QString query = (prefixed ? text.mid(1) : text).trimmed();
+    const auto matches = [&query](const QString &title) {
+        return title.contains(query, Qt::CaseInsensitive);
+    };
+    FernyEditor *editor = currentEditor();
+    if (prefix == QLatin1Char('>')) {
+        for (const QString &id : m_core.commandIds()) {
+            if (id == QStringLiteral("app.command_palette") ||
+                id == QStringLiteral("app.quick_open")) {
+                continue;
+            }
+            QString title = translatedTitle(m_core.commandTitle(id));
+            title.remove(QLatin1Char('&'));
+            if (!matches(title)) {
+                continue;
+            }
+            const QStringList keys = m_core.commandShortcuts(id);
+            const QString shortcut =
+                keys.isEmpty() ? QString()
+                               : QKeySequence::fromString(keys.first(), QKeySequence::PortableText)
+                                     .toString(QKeySequence::NativeText);
+            rows.append({title, QString(), shortcut, [this, id]() {
+                             if (!m_core.invokeCommand(id)) {
+                                 statusBar()->showMessage(tr("This command is not available."));
+                             }
+                         }});
+        }
+    } else if (prefix == QLatin1Char('@')) {
+        const int count =
+            editor ? m_core.extractSymbols(editor->filetypeId(), editor->utf8Text()) : -1;
+        for (int i = 0; i < count; ++i) {
+            const QString name = m_core.symbolName(i);
+            const quint32 line = m_core.symbolLine(i);
+            if (matches(name)) {
+                const quint64 id = editor->documentId();
+                rows.append({name, tr("line %1").arg(line), QString(),
+                             [this, id, line]() { jumpTo(id, line, 0); }});
+            }
+        }
+    } else if (prefix == QLatin1Char(':')) {
+        bool ok = false;
+        const quint32 line = query.toUInt(&ok);
+        if (editor && ok && line > 0) {
+            const quint64 id = editor->documentId();
+            rows.append({tr("Go to line %1").arg(line), QString(), QString(),
+                         [this, id, line]() { jumpTo(id, line, 0); }});
+        }
+    } else {
+        for (int index = 0; index < m_tabs->count(); ++index) {
+            const FernyEditor *tab = editorAt(index);
+            const QString path = m_core.documentPath(tab->documentId());
+            const QString name =
+                path.isEmpty() ? tr("Untitled") : m_core.displayName(QFileInfo(path).fileName());
+            if (matches(name)) {
+                rows.append({name, path.isEmpty() ? QString() : m_core.displayName(path), QString(),
+                             [this, index]() { m_tabs->setCurrentIndex(index); }});
+            }
+        }
     }
-    return list->currentRow();
+    return rows;
+}
+
+void MainWindow::quickOpen(const QString &prefix) {
+    if (!m_smokeInput.isEmpty()) {
+        // Smoke tests: the first row for the given input, as if Enter.
+        const QList<QuickItem> rows = quickItems(prefix + m_smokeInput);
+        if (!rows.isEmpty()) {
+            rows.first().run();
+        }
+        return;
+    }
+    m_picker->exec(m_tabs, prefix, tr("Documents; > commands, @ symbols, : line"),
+                   [this](const QString &text) { return quickItems(text); });
 }
 
 void MainWindow::gotoSymbol() {
     FernyEditor *editor = currentEditor();
-    const int count = editor ? m_core.extractSymbols(editor->filetypeId(), editor->utf8Text()) : -1;
-    QStringList items;
-    QList<quint32> lines;
-    for (int i = 0; i < count; ++i) {
-        items.append(tr("%1 (line %2)").arg(m_core.symbolName(i)).arg(m_core.symbolLine(i)));
-        lines.append(m_core.symbolLine(i));
-    }
-    if (items.isEmpty()) {
+    if (!editor || m_core.extractSymbols(editor->filetypeId(), editor->utf8Text()) <= 0) {
         statusBar()->showMessage(tr("No symbols in this document."), 3000);
         return;
     }
-    const int chosen = pickItem(tr("Go to Symbol"), items);
-    if (chosen >= 0) {
-        jumpTo(editor->documentId(), lines.at(chosen), 0);
-    }
+    quickOpen(QStringLiteral("@"));
 }
 
 void MainWindow::gotoDefinition() {
@@ -1829,31 +1763,14 @@ void MainWindow::completeWordFromDocument() {
 }
 
 void MainWindow::showCommandPalette() {
-    QStringList items;
-    QStringList ids;
-    for (const QString &id : m_core.commandIds()) {
-        if (id == QStringLiteral("app.command_palette")) {
-            continue;
-        }
-        QString title = translatedTitle(m_core.commandTitle(id));
-        title.remove(QLatin1Char('&'));
-        const QStringList keys = m_core.commandShortcuts(id);
-        if (!keys.isEmpty()) {
-            title += QStringLiteral("    ") +
-                     QKeySequence::fromString(keys.first(), QKeySequence::PortableText)
-                         .toString(QKeySequence::NativeText);
-        }
-        items.append(title);
-        ids.append(id);
-    }
-    const int chosen = pickItem(tr("Command Palette"), items);
-    if (chosen >= 0 && !m_core.invokeCommand(ids.at(chosen))) {
-        statusBar()->showMessage(tr("This command is not available."));
-    }
+    quickOpen(QStringLiteral(">"));
 }
 
 void MainWindow::setColorScheme(const QString &id) {
-    m_scheme = m_core.colorSchemeName(id).isEmpty() ? QStringLiteral("default") : id;
+    // `auto` (the default) picks ferny-light or ferny-dark with the theme;
+    // unknown ids fall back to it.
+    const bool known = id == QStringLiteral("auto") || !m_core.colorSchemeName(id).isEmpty();
+    m_scheme = known ? id : QStringLiteral("auto");
     m_core.setSetting(QStringLiteral("editor.color_scheme"), m_scheme);
     if (m_schemeMenu) {
         const auto actions = m_schemeMenu->actions();
@@ -1863,6 +1780,8 @@ void MainWindow::setColorScheme(const QString &id) {
     }
     for (int index = 0; index < m_tabs->count(); ++index) {
         applyHighlighting(editorAt(index));
+        // Inline diagnostics take the new colours (and the inline setting).
+        applyDiagnostics(editorAt(index)->documentId());
     }
     applyHighlighting(m_splitEditor);
 }
@@ -1903,7 +1822,7 @@ void MainWindow::applyHighlighting(FernyEditor *editor) {
         return style;
     };
     auto named = [&](const char *name) -> std::optional<StyleLook> {
-        const StyleSpec spec = m_core.namedStyle(m_scheme, QString::fromLatin1(name));
+        const StyleSpec spec = m_core.namedStyle(effectiveScheme(), QString::fromLatin1(name));
         return spec.found ? std::optional<StyleLook>(look(spec)) : std::nullopt;
     };
 
@@ -1919,7 +1838,7 @@ void MainWindow::applyHighlighting(FernyEditor *editor) {
     for (qsizetype i = 0; i + 1 < properties.size(); i += 2) {
         h.properties.append({properties.at(i).toUtf8(), properties.at(i + 1).toUtf8()});
     }
-    const int count = m_core.prepareStyles(filetype, m_scheme);
+    const int count = m_core.prepareStyles(filetype, effectiveScheme());
     h.defaults = look(m_core.preparedStyle(-1));
     for (int i = 0; i < count; ++i) {
         h.styles.append(look(m_core.preparedStyle(i)));
@@ -1928,6 +1847,7 @@ void MainWindow::applyHighlighting(FernyEditor *editor) {
     h.selection = named("selection");
     h.currentLine = named("current_line");
     h.lineNumbers = named("margin_line_number");
+    h.foldMargin = named("margin_folding");
     h.braceGood = named("brace_good");
     h.braceBad = named("brace_bad");
     h.indentGuide = named("indent_guide");
@@ -2026,8 +1946,9 @@ void MainWindow::runUiCommand(const QString &commandId) {
         // The dialog asks before replacing a file (T9).
         const QString target = QFileDialog::getSaveFileName(this, tr("Export"), proposed, filter);
         if (!target.isEmpty() && !exportCurrent(kind, target)) {
-            showMessage(tr("Could not export to %1.")
-                            .arg(m_core.displayName(QFileInfo(target).fileName())));
+            showMessage(
+                tr("Could not export to %1.").arg(m_core.displayName(QFileInfo(target).fileName())),
+                Severity::Error);
         }
     } else if (commandId == QStringLiteral("file.reload")) {
         reload(editor, QString());
@@ -2083,6 +2004,8 @@ void MainWindow::runUiCommand(const QString &commandId) {
         editor->zoomOut();
     } else if (commandId == QStringLiteral("view.zoom_reset")) {
         editor->resetZoom();
+    } else if (commandId.startsWith(QStringLiteral("view.theme_"))) {
+        setInterfaceTheme(commandId.mid(11));
     } else if (commandId == QStringLiteral("search.goto_symbol")) {
         gotoSymbol();
     } else if (commandId == QStringLiteral("search.rename_symbol")) {
@@ -2119,6 +2042,8 @@ void MainWindow::runUiCommand(const QString &commandId) {
         completeWord();
     } else if (commandId == QStringLiteral("app.command_palette")) {
         showCommandPalette();
+    } else if (commandId == QStringLiteral("app.quick_open")) {
+        quickOpen(QString());
     } else if (commandId.startsWith(QStringLiteral("build.")) &&
                commandId != QStringLiteral("build.stop") &&
                commandId != QStringLiteral("build.set_commands")) {
@@ -2170,6 +2095,8 @@ void MainWindow::runUiCommand(const QString &commandId) {
     } else if (commandId == QStringLiteral("view.markdown_preview")) {
         m_previewDock->setVisible(m_previewDock->isHidden());
         refreshPreview();
+    } else if (commandId == QStringLiteral("view.agent_panel")) {
+        m_agentDock->setVisible(m_agentDock->isHidden());
     } else if (commandId == QStringLiteral("app.preferences")) {
         showPreferences();
     } else if (commandId == QStringLiteral("app.keybindings")) {
@@ -2201,1026 +2128,6 @@ void MainWindow::runUiCommand(const QString &commandId) {
     } else {
         statusBar()->showMessage(tr("This command is not available."));
     }
-}
-
-// --- Tabs --------------------------------------------------------------------
-
-FernyEditor *MainWindow::currentEditor() const {
-    return qobject_cast<FernyEditor *>(m_tabs->currentWidget());
-}
-
-int MainWindow::tabCount() const {
-    return m_tabs->count();
-}
-
-FernyEditor *MainWindow::editorAt(int index) const {
-    return qobject_cast<FernyEditor *>(m_tabs->widget(index));
-}
-
-quint64 MainWindow::documentId() const {
-    const FernyEditor *editor = currentEditor();
-    return editor ? editor->documentId() : 0;
-}
-
-FernyEditor *MainWindow::addTab(quint64 documentId) {
-    auto *editor = new FernyEditor(m_tabs);
-    editor->setDocumentId(documentId);
-    connect(editor, &ScintillaEditBase::uriDropped, this, [this](const QString &uri) {
-        const QUrl url(uri);
-        if (url.isLocalFile()) {
-            openFile(url.toLocalFile());
-        }
-    });
-    connect(editor, &ScintillaEditBase::savePointChanged, this, [this, editor](bool) {
-        updateTabLabel(editor);
-        updateTitle();
-        updateStatus();
-        if (editor == currentEditor()) {
-            refreshToolbarActions();
-        }
-    });
-    connect(editor, &ScintillaEditBase::notifyChange, this, [this, editor]() {
-        if (editor == currentEditor()) {
-            refreshToolbarActions();
-            m_symbolsTimer->start();
-            m_previewTimer->start();
-            m_spellTimer->start();
-        }
-    });
-    connect(editor, &ScintillaEditBase::updateUi, this, [this, editor](Scintilla::Update) {
-        if (editor == currentEditor()) {
-            updateCursorStatus();
-            refreshToolbarActions();
-        }
-    });
-    applyEditingOptions(editor);
-    refreshToolbarActions();
-    editor->setTabHandler([this, editor]() { return expandSnippet(editor); });
-    // Diagnostic squiggles: errors, warnings, information/hints (BGR).
-    const int colours[3] = {0x2020E0, 0x0090F0, 0xD08020};
-    for (int i = 0; i < 3; ++i) {
-        editor->send(SCI_INDICSETSTYLE, static_cast<uptr_t>(8 + i), INDIC_SQUIGGLE);
-        editor->send(SCI_INDICSETFORE, static_cast<uptr_t>(8 + i), colours[i]);
-    }
-    editor->send(SCI_SETMOUSEDWELLTIME, 500);
-    connect(editor, &ScintillaEditBase::dwellStart, this,
-            [this, editor](int x, int y) { showDiagnosticAt(editor, x, y); });
-    connect(editor, &ScintillaEditBase::dwellEnd, this, []() { QToolTip::hideText(); });
-    // Misspelled words (H4.2c) and Ferny's own context menu with suggestions.
-    editor->send(SCI_INDICSETSTYLE, kSpellIndicator, INDIC_SQUIGGLE);
-    editor->send(SCI_INDICSETFORE, kSpellIndicator, 0x3030D0);
-    editor->send(SCI_USEPOPUP, SC_POPUP_NEVER);
-    editor->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(editor, &QWidget::customContextMenuRequested, this,
-            [this, editor](const QPoint &pos) { showEditorMenu(editor, pos); });
-    // Mark word (H4.2a): a double-click marks the word everywhere, the next
-    // click clears the marks.
-    connect(editor, &ScintillaEditBase::buttonPressed, editor, &FernyEditor::clearMarks);
-    connect(editor, &ScintillaEditBase::doubleClick, this, [this, editor]() {
-        statusBar()->showMessage(tr("%n occurrence(s) marked.", nullptr, editor->markOccurrences()),
-                                 5000);
-    });
-    // Signature help as Geany's calltips: on ( and , ; ) closes it (H3.1b).
-    connect(editor, &ScintillaEditBase::charAdded, this, [this, editor](int ch) {
-        if (ch == '(' || ch == ',') {
-            requestSignature(editor);
-        } else if (ch == ')') {
-            editor->send(SCI_CALLTIPCANCEL);
-        }
-    });
-    const int index = m_tabs->addTab(editor, QString());
-    applyDocument(editor, QByteArray());
-    m_tabs->setCurrentIndex(index);
-    return editor;
-}
-
-bool MainWindow::isPristine(const FernyEditor *editor) const {
-    return editor && !m_core.documentInfo(editor->documentId()).has_path && !editor->isModified() &&
-           editor->length() == 0;
-}
-
-bool MainWindow::closeTab(int index) {
-    FernyEditor *editor = editorAt(index);
-    if (!editor) {
-        return false;
-    }
-    m_tabs->setCurrentIndex(index);
-    if (!maybeSaveChanges(editor)) {
-        return false;
-    }
-    const QString path = m_core.documentPath(editor->documentId());
-    if (!path.isEmpty()) {
-        m_core.pushClosedTab(path, CursorPos{editor->cursorLine(), editor->cursorColumn()});
-    }
-    emitPluginEvent(QStringLiteral("document.closed"), editor);
-    const bool shownInSplit = m_splitEditor && m_splitEditor->documentId() == editor->documentId();
-    m_core.lspClose(editor->documentId());
-    m_diagnostics.remove(editor->documentId());
-    m_core.closeDocument(editor->documentId());
-    m_tabs->removeTab(index);
-    editor->deleteLater();
-    if (m_tabs->count() == 0) {
-        addTab(m_core.newDocument());
-    }
-    // The second view leaves a closed document (H4.1b).
-    if (shownInSplit) {
-        showInSplit(currentEditor());
-    }
-    return true;
-}
-
-void MainWindow::closeAllTabs(FernyEditor *keep) {
-    for (int index = m_tabs->count() - 1; index >= 0; --index) {
-        if (editorAt(index) != keep && !closeTab(index)) {
-            return;  // cancelled by the user
-        }
-    }
-}
-
-void MainWindow::reopenClosedTab() {
-    QString path;
-    CursorPos cursor{0, 0};
-    if (m_core.popClosedTab(path, cursor)) {
-        openFile(path, QString(), cursor.line, cursor.column);
-    }
-}
-
-void MainWindow::cycleTab(int step) {
-    const int count = m_tabs->count();
-    if (count > 1) {
-        m_tabs->setCurrentIndex((m_tabs->currentIndex() + step + count) % count);
-    }
-}
-
-bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
-    // Middle click on a tab closes it, as in Geany.
-    if (watched == m_tabs->tabBar() && event->type() == QEvent::MouseButtonRelease) {
-        auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() == Qt::MiddleButton) {
-            const int index = m_tabs->tabBar()->tabAt(mouse->position().toPoint());
-            if (index >= 0) {
-                closeTab(index);
-                return true;
-            }
-        }
-    }
-    return QMainWindow::eventFilter(watched, event);
-}
-
-// --- Opening -------------------------------------------------------------------
-
-void MainWindow::newDocument() {
-    addTab(m_core.newDocument());
-}
-
-void MainWindow::openWithDialog() {
-    const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Open File"));
-    for (const QString &path : paths) {
-        openFile(path);
-    }
-}
-
-LoadStatus MainWindow::openFile(const QString &path, const QString &encoding, quint32 line,
-                                quint32 column) {
-    const quint64 existing = m_core.findDocument(path);
-    if (existing != 0) {
-        for (int index = 0; index < m_tabs->count(); ++index) {
-            if (editorAt(index)->documentId() == existing) {
-                m_tabs->setCurrentIndex(index);
-                if (line > 0) {
-                    editorAt(index)->gotoPosition(line, column);
-                }
-                return LoadStatus::Ok;
-            }
-        }
-    }
-    std::uint64_t id = 0;
-    QByteArray contents;
-    const LoadStatus status = m_core.openDocument(path, encoding, id, contents);
-    if (status != LoadStatus::Ok) {
-        showMessage(
-            tr("%1: %2").arg(m_core.displayName(QFileInfo(path).fileName()), loadMessage(status)));
-        return status;
-    }
-    FernyEditor *editor = currentEditor();
-    if (isPristine(editor)) {
-        m_core.closeDocument(editor->documentId());
-        editor->setDocumentId(id);
-    } else {
-        editor = addTab(id);
-    }
-    applyDocument(editor, contents);
-    if (line > 0) {
-        editor->gotoPosition(line, column);
-    }
-    m_core.addRecentFile(m_core.documentPath(id));
-    emitPluginEvent(QStringLiteral("document.opened"), editor);
-    return status;
-}
-
-int MainWindow::openPending() {
-    const QStringList paths = m_core.pendingPaths();
-    int failures = 0;
-    for (int i = 0; i < paths.size(); ++i) {
-        const CursorPos cursor = m_core.pendingCursor(i);
-        if (openFile(paths.at(i), QString(), cursor.line, cursor.column) != LoadStatus::Ok) {
-            ++failures;
-        }
-    }
-    m_core.clearPending();
-    return failures;
-}
-
-bool MainWindow::loadSession() {
-    setColorScheme(m_scheme);
-    if (m_sessionPath.isEmpty() || !m_core.loadSession(m_sessionPath)) {
-        return false;
-    }
-    const QByteArray geometry = m_core.sessionGeometry();
-    if (!geometry.isEmpty()) {
-        restoreGeometry(geometry);
-    }
-    const QByteArray layout = m_core.sessionLayout();
-    if (!layout.isEmpty()) {
-        restoreState(layout);
-    }
-    m_messageWindow->setScribble(m_core.sessionScribble());
-    return true;
-}
-
-void MainWindow::restoreSessionFiles() {
-    m_core.queueSessionFiles();
-    openPendingWithActive(m_core.sessionActiveIndex());
-}
-
-void MainWindow::openPendingWithActive(int active) {
-    const QStringList paths = m_core.pendingPaths();
-    openPending();
-    // Missing files were skipped, so look the active one up by path.
-    if (active >= 0 && active < paths.size()) {
-        const quint64 id = m_core.findDocument(paths.at(active));
-        for (int index = 0; index < m_tabs->count(); ++index) {
-            if (id != 0 && editorAt(index)->documentId() == id) {
-                m_tabs->setCurrentIndex(index);
-            }
-        }
-    }
-}
-
-int MainWindow::collectSessionFiles() {
-    m_core.clearSessionFiles();
-    int active = 0;
-    int saved = 0;
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        const FernyEditor *editor = editorAt(index);
-        const QString path = m_core.documentPath(editor->documentId());
-        if (path.isEmpty()) {
-            continue;  // untitled documents are not part of the session
-        }
-        if (index == m_tabs->currentIndex()) {
-            active = saved;
-        }
-        m_core.addSessionFile(path, CursorPos{editor->cursorLine(), editor->cursorColumn()});
-        ++saved;
-    }
-    return active;
-}
-
-bool MainWindow::saveSession() {
-    const int active = collectSessionFiles();
-    // A project keeps its open files in its own session (H2.5a).
-    const QString projectSession =
-        m_configDir.isEmpty() ? QString() : m_core.projectSessionFile(m_configDir);
-    if (!projectSession.isEmpty()) {
-        m_core.saveProjectSession(projectSession, active);
-    }
-    if (m_sessionPath.isEmpty()) {
-        return false;
-    }
-    return m_core.saveSession(m_sessionPath, active, saveGeometry(), saveState(),
-                              m_messageWindow->scribble(), m_core.projectRoot());
-}
-
-// --- Language servers (H3.1a) ------------------------------------------------------
-
-void MainWindow::lspSync(FernyEditor *editor) {
-    const quint64 id = editor->documentId();
-    const QString path = m_core.documentPath(id);
-    if (path.isEmpty() || editor->filetypeId().isEmpty()) {
-        return;
-    }
-    m_core.lspClose(id);  // a reload or a new filetype starts again
-    const int status = m_core.lspOpen(id, path, editor->filetypeId(), editor->utf8Text());
-    m_lspStatus.insert(id, status);
-    // A missing or failing server is reported once per server.
-    const QString server = m_core.lspServerName(editor->filetypeId());
-    if (status >= 4 && !m_lspReported.contains(server)) {
-        m_lspReported.insert(server);
-        showMessage(
-            status == 4
-                ? tr("Language server %1 not found; install it or set it in "
-                     "lsp.toml.")
-                      .arg(m_core.displayName(server))
-                : tr("Language server %1 could not be started.").arg(m_core.displayName(server)));
-    }
-}
-
-int MainWindow::lspStatus() const {
-    const FernyEditor *editor = currentEditor();
-    return editor ? m_lspStatus.value(editor->documentId(), -1) : -1;
-}
-
-QStringList MainWindow::diagnosticEntries() const {
-    QStringList entries;
-    const FernyEditor *editor = currentEditor();
-    if (!editor) {
-        return entries;
-    }
-    for (const DiagnosticMark &mark : m_diagnostics.value(editor->documentId())) {
-        const auto line = editor->send(SCI_LINEFROMPOSITION, static_cast<uptr_t>(mark.start)) + 1;
-        entries.append(QStringLiteral("%1:%2").arg(mark.severity).arg(line));
-    }
-    return entries;
-}
-
-void MainWindow::applyDiagnostics(quint64 documentId) {
-    FernyEditor *editor = nullptr;
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        if (editorAt(index)->documentId() == documentId) {
-            editor = editorAt(index);
-        }
-    }
-    if (!editor) {
-        return;
-    }
-    const int count = m_core.lspDiagnostics(documentId, editor->utf8Text());
-    QList<DiagnosticMark> marks;
-    const auto length = static_cast<sptr_t>(editor->length());
-    for (int i = 8; i <= 10; ++i) {
-        editor->send(SCI_SETINDICATORCURRENT, static_cast<uptr_t>(i));
-        editor->send(SCI_INDICATORCLEARRANGE, 0, length);
-    }
-    for (int i = 0; i < count; ++i) {
-        const CursorPos range = m_core.lspDiagnosticRange(i);
-        const int severity = m_core.lspDiagnosticSeverity(i);
-        const int start = static_cast<int>(range.line);
-        // A zero-width range still marks one character.
-        const int end = std::max(static_cast<int>(range.column), start + 1);
-        editor->send(SCI_SETINDICATORCURRENT, static_cast<uptr_t>(severity == 1   ? 8
-                                                                  : severity == 2 ? 9
-                                                                                  : 10));
-        editor->send(SCI_INDICATORFILLRANGE, static_cast<uptr_t>(start), end - start);
-        marks.append({start, end, severity, m_core.lspDiagnosticMessage(i)});
-    }
-    m_diagnostics.insert(documentId, marks);
-    if (editor == currentEditor()) {
-        updateStatus();
-    }
-}
-
-void MainWindow::showDiagnosticAt(FernyEditor *editor, int x, int y) {
-    const auto pos = static_cast<int>(
-        editor->send(SCI_POSITIONFROMPOINTCLOSE, static_cast<uptr_t>(x), static_cast<sptr_t>(y)));
-    if (pos < 0) {
-        return;
-    }
-    QStringList messages;
-    for (const DiagnosticMark &mark : m_diagnostics.value(editor->documentId())) {
-        if (pos >= mark.start && pos < mark.end) {
-            messages.append(mark.message);
-        }
-    }
-    if (messages.isEmpty() &&
-        m_core.pluginHasProvider(QStringLiteral("hover"), editor->filetypeId())) {
-        const auto upos = static_cast<uptr_t>(pos);
-        const QStringList hover =
-            askPluginProvider(QStringLiteral("hover"), editor, pos,
-                              editor->textRange(editor->send(SCI_WORDSTARTPOSITION, upos, 1),
-                                                editor->send(SCI_WORDENDPOSITION, upos, 1)));
-        messages = hover;
-    }
-    if (messages.isEmpty()) {
-        // Nothing to report there: ask the server what is under the mouse.
-        m_hoverToken = m_core.lspRequest(editor->documentId(), 2, editor->utf8Text(), pos);
-        m_requestEditor = editor;
-        m_hoverPoint = editor->mapToGlobal(QPoint(x, y));
-        return;
-    }
-    {
-        // Plain text: the server's message is not interpreted as markup.
-        QToolTip::showText(editor->mapToGlobal(QPoint(x, y)),
-                           messages.join(QLatin1Char('\n'))
-                               .toHtmlEscaped()
-                               .replace(QLatin1Char('\n'), QStringLiteral("<br>")),
-                           editor);
-    }
-}
-
-void MainWindow::requestHoverAtCursor() {
-    if (FernyEditor *editor = currentEditor()) {
-        if (m_core.pluginHasProvider(QStringLiteral("hover"), editor->filetypeId())) {
-            const QStringList hover = askPluginProvider(
-                QStringLiteral("hover"), editor, static_cast<int>(editor->send(SCI_GETCURRENTPOS)),
-                editor->wordAtCursor(false));
-            if (!hover.isEmpty()) {
-                m_lastHover = hover.first();
-                return;
-            }
-        }
-        m_requestEditor = editor;
-        m_hoverPoint = editor->mapToGlobal(QPoint(0, 0));
-        m_hoverToken = m_core.lspRequest(editor->documentId(), 2, editor->utf8Text(),
-                                         static_cast<int>(editor->send(SCI_GETCURRENTPOS)));
-    }
-}
-
-void MainWindow::requestSignature(FernyEditor *editor) {
-    m_requestEditor = editor;
-    m_requestPosition = static_cast<int>(editor->send(SCI_GETCURRENTPOS));
-    m_signatureToken =
-        m_core.lspRequest(editor->documentId(), 3, editor->utf8Text(), m_requestPosition);
-}
-
-void MainWindow::findUsages() {
-    FernyEditor *editor = currentEditor();
-    m_usagesToken = editor ? m_core.lspRequest(editor->documentId(), 5, editor->utf8Text(),
-                                               static_cast<int>(editor->send(SCI_GETCURRENTPOS)))
-                           : 0;
-    if (m_usagesToken == 0) {
-        statusBar()->showMessage(tr("No language server for this document."), 3000);
-    }
-}
-
-void MainWindow::renameSymbol() {
-    FernyEditor *editor = currentEditor();
-    const QString word = editor ? editor->wordAtCursor(false) : QString();
-    if (word.isEmpty()) {
-        return;
-    }
-    QString name = m_smokeInput;
-    if (!m_smoke) {
-        bool ok = false;
-        name = QInputDialog::getText(this, tr("Rename Symbol"), tr("New name:"), QLineEdit::Normal,
-                                     word, &ok);
-        if (!ok) {
-            return;
-        }
-    }
-    name = name.trimmed();
-    if (name.isEmpty() || name == word) {
-        return;
-    }
-    m_requestEditor = editor;
-    m_renameToken = m_core.lspRequestWith(editor->documentId(), 6, editor->utf8Text(),
-                                          static_cast<int>(editor->send(SCI_GETCURRENTPOS)), name);
-    if (m_renameToken == 0) {
-        statusBar()->showMessage(tr("No language server for this document."), 3000);
-    }
-}
-
-void MainWindow::formatDocument() {
-    FernyEditor *editor = currentEditor();
-    if (!editor) {
-        return;
-    }
-    // A plugin formatter first (H3.3c): one undo action, unsaved.
-    if (!editor->isReadOnly() &&
-        m_core.pluginHasProvider(QStringLiteral("format"), editor->filetypeId())) {
-        const QStringList text =
-            askPluginProvider(QStringLiteral("format"), editor,
-                              static_cast<int>(editor->send(SCI_GETCURRENTPOS)), QString());
-        if (!text.isEmpty()) {
-            if (text.first().toUtf8() != editor->utf8Text()) {
-                replaceWholeText(editor, text.first().toUtf8());
-            }
-            return;
-        }
-    }
-    const int width = editor->indentWidth();
-    m_requestEditor = editor;
-    m_formatToken =
-        m_core.lspRequestWith(editor->documentId(), 7, editor->utf8Text(), 0,
-                              QString::number(editor->indentUsesTabs() ? -width : width));
-    if (m_formatToken == 0) {
-        statusBar()->showMessage(tr("No language server for this document."), 3000);
-    }
-}
-
-void MainWindow::applyRename() {
-    const QString refusal = m_core.lspEditRefusal();
-    if (!refusal.isEmpty()) {
-        showMessage(tr("The language server's rename was not applied (%1).").arg(refusal));
-        return;
-    }
-    const QStringList files = m_core.lspEditFiles();
-    if (files.isEmpty()) {
-        statusBar()->showMessage(tr("Nothing to rename here."), 3000);
-        return;
-    }
-    // Preview first; files open in tabs with the changes, not saved.
-    int changes = 0;
-    QStringList listed;
-    for (int i = 0; i < files.size(); ++i) {
-        changes += m_core.lspEditCount(i);
-        listed.append(tr("%1: %n change(s)", nullptr, m_core.lspEditCount(i))
-                          .arg(m_core.displayName(files.at(i))));
-    }
-    QMessageBox box(this);
-    box.setWindowTitle(tr("Rename Symbol"));
-    box.setText(tr("Change %1 place(s) in %n file(s)? The files open with the changes, unsaved, "
-                   "so you can review them.",
-                   nullptr, static_cast<int>(files.size()))
-                    .arg(changes));
-    box.setDetailedText(listed.join(QLatin1Char('\n')));
-    box.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
-    if (!m_smoke && box.exec() != QMessageBox::Yes) {
-        return;
-    }
-    FernyEditor *origin = currentEditor();
-    for (int i = 0; i < files.size(); ++i) {
-        if (openFile(files.at(i)) != LoadStatus::Ok) {
-            continue;
-        }
-        FernyEditor *editor = currentEditor();
-        bool ok = false;
-        const QByteArray text = m_core.lspApplyEdits(i, editor->utf8Text(), ok);
-        if (!ok) {
-            showMessage(tr("%1: the changes overlap and were not applied.")
-                            .arg(m_core.displayName(files.at(i))));
-            continue;
-        }
-        editor->replaceAllText(text);
-    }
-    if (origin) {
-        m_tabs->setCurrentWidget(origin);
-    }
-}
-
-int MainWindow::usageCount() const {
-    return m_results->topLevelItemCount();
-}
-
-void MainWindow::onLspAnswer(qint64 token, int kind) {
-    const int count = m_core.lspAnswerCount();
-    // An answer for an editor that was closed meanwhile is dropped.
-    bool editorOpen = false;
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        editorOpen = editorOpen || editorAt(index) == m_requestEditor;
-    }
-    if (kind == 1 && token == m_completionToken) {
-        m_completionToken = 0;
-        FernyEditor *editor = currentEditor();
-        // Only if the cursor did not move while waiting.
-        if (!editorOpen || editor != m_requestEditor ||
-            editor->send(SCI_GETCURRENTPOS) != m_requestPosition) {
-            return;
-        }
-        // Only what continues the word typed (servers also send others),
-        // after the plugins' items.
-        QStringList items = m_pluginCompletions;
-        for (int i = 0; i < count; ++i) {
-            const QString item = m_core.lspAnswerText(i);
-            if (item.startsWith(m_completionPrefix) && !items.contains(item)) {
-                items.append(item);
-            }
-        }
-        if (items.isEmpty()) {
-            completeWordFromDocument();
-            return;
-        }
-        editor->showCompletions(items, static_cast<int>(m_completionPrefix.toUtf8().size()));
-    } else if (kind == 2 && token == m_hoverToken) {
-        m_hoverToken = 0;
-        m_lastHover = count > 0 ? m_core.lspAnswerText(0) : QString();
-        if (editorOpen && !m_lastHover.isEmpty()) {
-            QToolTip::showText(
-                m_hoverPoint,
-                m_lastHover.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")),
-                m_requestEditor);
-        }
-    } else if (kind == 3 && token == m_signatureToken) {
-        m_signatureToken = 0;
-        if (!editorOpen || count == 0) {
-            return;
-        }
-        const QByteArray label = m_core.lspAnswerText(0).toUtf8();
-        m_requestEditor->sends(SCI_CALLTIPSHOW, static_cast<uptr_t>(m_requestPosition),
-                               label.constData());
-        const CursorPos parameter = m_core.lspAnswerParameter();
-        m_requestEditor->send(SCI_CALLTIPSETHLT, parameter.line, parameter.column);
-    } else if (kind == 4 && token == m_definitionToken) {
-        m_definitionToken = 0;
-        if (count == 0) {
-            gotoDefinitionLocal();
-            return;
-        }
-        const QString path = m_core.lspAnswerPath(0);
-        pushNavigation();
-        if (openFile(path) != LoadStatus::Ok) {
-            return;
-        }
-        FernyEditor *target = currentEditor();
-        const int offset = m_core.lspAnswerOffset(0, target->utf8Text());
-        target->send(SCI_GOTOPOS, static_cast<uptr_t>(offset));
-        target->send(SCI_SCROLLCARET);
-        target->setFocus();
-    } else if (kind == 6 && token == m_renameToken) {
-        m_renameToken = 0;
-        applyRename();
-    } else if (kind == 7 && token == m_formatToken) {
-        m_formatToken = 0;
-        if (!editorOpen) {
-            return;
-        }
-        bool ok = false;
-        const QByteArray text = m_core.lspApplyEdits(0, m_requestEditor->utf8Text(), ok);
-        if (!m_core.lspEditRefusal().isEmpty() || !ok) {
-            showMessage(tr("The language server's formatting was not applied."));
-        } else if (text != m_requestEditor->utf8Text()) {
-            m_requestEditor->replaceAllText(text);
-        }
-    } else if (kind == 8 && token == m_symbolsToken) {
-        m_symbolsToken = 0;
-        if (count == 0) {
-            showTreeSitterSymbols();
-            return;
-        }
-        m_symbols->clear();
-        m_symbolsSource = QStringLiteral("lsp");
-        QHash<QString, QTreeWidgetItem *> groups;
-        for (int i = 0; i < count; ++i) {
-            const QString text = m_core.lspAnswerText(i);
-            addSymbol(groups, text.section(QLatin1Char(' '), 0, 0),
-                      text.section(QLatin1Char(' '), 1), static_cast<int>(m_core.lspAnswerLine(i)));
-        }
-    } else if (kind == 9 && token == m_workspaceSymbolsToken) {
-        m_workspaceSymbolsToken = 0;
-        m_results->clear();
-        QList<QTreeWidgetItem *> items;
-        for (int i = 0; i < count; ++i) {
-            items.append(new QTreeWidgetItem({m_core.lspAnswerPath(i),
-                                              QString::number(m_core.lspAnswerLine(i)),
-                                              m_core.lspAnswerText(i)}));
-        }
-        m_results->addTopLevelItems(items);
-        m_messageDock->show();
-        m_messageWindow->showResults(tr("%n symbol(s)", nullptr, count));
-    } else if (kind == 5 && token == m_usagesToken) {
-        m_usagesToken = 0;
-        m_results->clear();
-        QList<QTreeWidgetItem *> items;
-        for (int i = 0; i < count; ++i) {
-            items.append(new QTreeWidgetItem({m_core.lspAnswerPath(i),
-                                              QString::number(m_core.lspAnswerLine(i)),
-                                              m_core.lspAnswerText(i)}));
-        }
-        m_results->addTopLevelItems(items);
-        m_messageDock->show();
-        m_messageWindow->showResults(tr("%n usage(s)", nullptr, count));
-    }
-}
-
-// --- Plugins (H3.2) -------------------------------------------------------------------
-
-namespace {
-
-QString permissionText(const QString &permission) {
-    if (permission == QStringLiteral("fs.read.project")) {
-        return MainWindow::tr("Read the files of the project");
-    }
-    if (permission == QStringLiteral("fs.read.any")) {
-        return MainWindow::tr("Read any file you can read");
-    }
-    if (permission == QStringLiteral("fs.write.project")) {
-        return MainWindow::tr("Write the files of the project");
-    }
-    if (permission == QStringLiteral("process.spawn")) {
-        return MainWindow::tr("Run programs");
-    }
-    if (permission == QStringLiteral("net")) {
-        return MainWindow::tr("Use the network");
-    }
-    if (permission == QStringLiteral("clipboard")) {
-        return MainWindow::tr("Use the clipboard");
-    }
-    if (permission == QStringLiteral("config")) {
-        return MainWindow::tr("Store private settings for this plugin");
-    }
-    return permission;
-}
-
-}  // namespace
-
-void MainWindow::startPlugins(bool safeMode, bool grantAll, const QString &language) {
-    if (m_configDir.isEmpty()) {
-        return;
-    }
-    m_pluginIds = m_core.loadPlugins(m_configDir, safeMode);
-    for (const QString &id : m_pluginIds) {
-        const QStringList asked = m_core.pluginPermissions(id);
-        // Smoke tests only: normal startup keeps every plugin disabled until
-        // the user decides explicitly.
-        if (grantAll && !m_core.pluginDecided(id)) {
-            m_core.decidePlugin(id, true, asked);
-            for (const QString &permission : asked) {
-                m_core.pluginConfirm(id, permission, true);  // sensitive ones only
-            }
-            continue;
-        }
-        if (!m_core.pluginNeedsDecision(id)) {
-            continue;
-        }
-        // A smoke run has nobody to answer the dialog: the plugin stays
-        // undecided, so it stays disabled, and nothing is written to grants.
-        if (m_smoke) {
-            continue;
-        }
-        // First load (or a changed manifest): the user decides (R2).
-        QDialog dialog(this);
-        dialog.setWindowTitle(tr("New Plugin"));
-        auto *layout = new QVBoxLayout(&dialog);
-        auto *intro = new QLabel(
-            asked.isEmpty()
-                ? tr("Enable the plugin %1? It asks for no permission.")
-                      .arg(m_core.displayName(m_core.pluginName(id)))
-                : tr("Enable the plugin %1? It asks for these permissions; untick those you do "
-                     "not want to grant.")
-                      .arg(m_core.displayName(m_core.pluginName(id))),
-            &dialog);
-        intro->setWordWrap(true);
-        intro->setTextFormat(Qt::PlainText);
-        layout->addWidget(intro);
-        QList<QCheckBox *> boxes;
-        for (const QString &permission : asked) {
-            auto *box = new QCheckBox(permissionText(permission), &dialog);
-            box->setChecked(true);
-            box->setProperty("permission", permission);
-            layout->addWidget(box);
-            boxes.append(box);
-        }
-        auto *buttons = new QDialogButtonBox(&dialog);
-        buttons->addButton(tr("Enable"), QDialogButtonBox::AcceptRole);
-        buttons->addButton(tr("Keep Disabled"), QDialogButtonBox::RejectRole);
-        layout->addWidget(buttons);
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        const bool enabled = dialog.exec() == QDialog::Accepted;
-        QStringList granted;
-        for (const QCheckBox *box : boxes) {
-            if (box->isChecked()) {
-                granted.append(box->property("permission").toString());
-            }
-        }
-        m_core.decidePlugin(id, enabled, granted);
-    }
-    m_core.startPlugins(language);
-    // Plugin processes never outlive Ferny (audit F2).
-    connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() { m_core.stopPluginProcesses(); });
-    connect(&m_core, &FernyCore::pluginActions, this,
-            [this](const QStringList &actions) { applyPluginActions(actions, nullptr); });
-    for (const QString &warning : m_core.pluginWarnings()) {
-        m_messageWindow->appendMessage(m_core.displayName(warning));
-    }
-    buildToolsMenu();
-    // Once the event loop runs: the files of the command line are open.
-    QTimer::singleShot(0, this, [this]() {
-        emitPluginEvent(QStringLiteral("app.startup_complete"), currentEditor());
-    });
-}
-
-void MainWindow::buildToolsMenu() {
-    const QStringList ids = m_core.pluginCommandIds();
-    // Tools, before Help: the plugin manager, then a submenu per plugin, in
-    // plain text (T7).
-    m_toolsMenu = new QMenu(tr("&Tools"), this);
-    const QList<QAction *> menus = menuBar()->actions();
-    menuBar()->insertMenu(menus.isEmpty() ? nullptr : menus.last(), m_toolsMenu);
-    QAction *manager = m_toolsMenu->addAction(tr("&Plugins…"));
-    manager->setObjectName(QStringLiteral("tools.plugins"));
-    manager->setMenuRole(QAction::NoRole);
-    connect(manager, &QAction::triggered, this, &MainWindow::showPluginManager);
-    if (!ids.isEmpty()) {
-        m_toolsMenu->addSeparator();
-    }
-    QHash<QString, QMenu *> submenus;
-    for (const QString &id : ids) {
-        const QString pluginId = id.section(QLatin1Char('.'), 1, 1);
-        QMenu *&submenu = submenus[pluginId];
-        if (!submenu) {
-            submenu = m_toolsMenu->addMenu(m_core.displayName(m_core.pluginName(pluginId))
-                                               .replace(QLatin1Char('&'), QStringLiteral("&&")));
-        }
-        QAction *action = submenu->addAction(
-            m_core.pluginCommandTitle(id).replace(QLatin1Char('&'), QStringLiteral("&&")));
-        action->setObjectName(id);
-        // Keys only from the user's keybindings.toml (H3.3c).
-        QList<QKeySequence> shortcuts;
-        for (const QString &key : m_core.pluginCommandShortcuts(id)) {
-            shortcuts.append(QKeySequence::fromString(key, QKeySequence::PortableText));
-        }
-        action->setShortcuts(shortcuts);
-        connect(action, &QAction::triggered, this, [this, id]() { runPluginCommand(id); });
-    }
-}
-
-void MainWindow::emitPluginEvent(const QString &event, FernyEditor *editor) {
-    if (m_pluginIds.isEmpty()) {
-        return;
-    }
-    const QString path = editor ? m_core.documentPath(editor->documentId()) : QString();
-    const QString filetype = editor ? editor->filetypeId() : QString();
-    applyPluginActions(m_core.pluginEmit(event, editor != nullptr, path, filetype), nullptr);
-}
-
-void MainWindow::runPluginCommand(const QString &id) {
-    FernyEditor *editor = currentEditor();
-    if (!editor) {
-        return;
-    }
-    // Once more if the user just allowed a permission it asked for (H3.3b).
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        const QStringList actions = m_core.pluginRunCommand(
-            id, m_core.documentPath(editor->documentId()), editor->filetypeId(),
-            static_cast<int>(editor->cursorLine()), static_cast<int>(editor->cursorColumn()),
-            QString::fromUtf8(editor->utf8Text()), editor->selectedText(),
-            QGuiApplication::clipboard()->text());
-        if (!applyPluginActions(actions, editor)) {
-            break;
-        }
-    }
-}
-
-bool MainWindow::applyPluginActions(const QStringList &actions, FernyEditor *editor) {
-    QStringList edits;
-    QStringList confirms;
-    for (qsizetype i = 0; i + 1 < actions.size(); i += 2) {
-        const QString &kind = actions.at(i);
-        const QString &text = actions.at(i + 1);
-        if (kind == QStringLiteral("status")) {
-            statusBar()->showMessage(text, 5000);
-        } else if (kind == QStringLiteral("message") || kind == QStringLiteral("error")) {
-            m_messageWindow->appendMessage(text);
-        } else if (kind == QStringLiteral("clipboard")) {
-            QGuiApplication::clipboard()->setText(text);
-        } else if (kind == QStringLiteral("confirm")) {
-            confirms.append(text);
-        } else if (editor) {
-            edits << kind << text;
-        }
-    }
-    // Edits land on the document the command ran on, never saved (T9).
-    if (editor && !edits.isEmpty() && !editor->isReadOnly()) {
-        editor->applyPluginEdits(edits);
-    }
-    // First use of a sensitive permission (R2): ask once, remember.
-    bool allowed = false;
-    for (const QString &confirm : confirms) {
-        const QString pluginId = confirm.section(QLatin1Char(' '), 0, 0);
-        const QString permission = confirm.section(QLatin1Char(' '), 1);
-        QMessageBox box(
-            QMessageBox::Question, tr("Plugin Permission"),
-            tr("The plugin %1 wants to use this permission for the first time: %2. "
-               "Allow it? Ferny remembers the answer until the plugin's permissions "
-               "change.")
-                .arg(m_core.displayName(m_core.pluginName(pluginId)), permissionText(permission)),
-            QMessageBox::NoButton, this);
-        box.setTextFormat(Qt::PlainText);
-        QPushButton *allow = box.addButton(tr("Allow"), QMessageBox::AcceptRole);
-        box.addButton(tr("Deny"), QMessageBox::RejectRole);
-        box.exec();
-        const bool yes = box.clickedButton() == allow;
-        m_core.pluginConfirm(pluginId, permission, yes);
-        allowed = allowed || yes;
-    }
-    return allowed;
-}
-
-void MainWindow::showPluginManager() {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Plugins"));
-    dialog.resize(560, 420);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *tree = new QTreeWidget(&dialog);
-    tree->setHeaderLabels({tr("Plugin"), tr("Origin"), tr("Status")});
-    const auto statusText = [](const QString &status) {
-        if (status == QStringLiteral("running")) {
-            return tr("Running");
-        }
-        if (status == QStringLiteral("failed")) {
-            return tr("Failed");
-        }
-        if (status == QStringLiteral("undecided")) {
-            return tr("Not decided");
-        }
-        if (status == QStringLiteral("safe-mode")) {
-            return tr("Safe mode");
-        }
-        return tr("Disabled — enable and restart");
-    };
-    for (const QString &id : m_pluginIds) {
-        auto *item = new QTreeWidgetItem(
-            tree,
-            {m_core.displayName(m_core.pluginName(id)),
-             m_core.pluginOrigin(id) == QStringLiteral("bundled") ? tr("Bundled") : tr("User"),
-             statusText(m_core.pluginStatus(id))});
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(0, m_core.pluginEnabled(id) ? Qt::Checked : Qt::Unchecked);
-        item->setData(0, Qt::UserRole, id);
-        const bool decided = m_core.pluginDecided(id);
-        const QStringList granted = m_core.pluginGranted(id);
-        for (const QString &permission : m_core.pluginPermissions(id)) {
-            auto *child = new QTreeWidgetItem(item, {permissionText(permission)});
-            child->setFlags(child->flags() | Qt::ItemIsUserCheckable);
-            // Not decided yet: ticked, as in the first-load dialog.
-            child->setCheckState(
-                0, !decided || granted.contains(permission) ? Qt::Checked : Qt::Unchecked);
-            child->setData(0, Qt::UserRole, permission);
-        }
-    }
-    for (const QString &id : m_core.pluginQuarantinedIds()) {
-        auto *item =
-            new QTreeWidgetItem(tree, {id, tr("External"), tr("Excluded — review pending")});
-        item->setFlags(item->flags() & ~Qt::ItemIsUserCheckable);
-        item->setToolTip(2, tr("This plugin is disabled until provenance, licence, API and "
-                               "resource checks pass."));
-    }
-    tree->expandAll();
-    tree->resizeColumnToContents(0);
-    layout->addWidget(tree);
-    auto *note = new QLabel(tr("Plugins are disabled until you enable them. They run in a "
-                               "sandbox and use only the permissions ticked here. Changes apply "
-                               "when Ferny restarts."),
-                            &dialog);
-    note->setWordWrap(true);
-    layout->addWidget(note);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    QPushButton *reset =
-        buttons->addButton(tr("Ask Again Before First Use"), QDialogButtonBox::ActionRole);
-    QPushButton *folder =
-        buttons->addButton(tr("Open Plugins Folder"), QDialogButtonBox::ActionRole);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(reset, &QPushButton::clicked, this, [this, tree]() {
-        QTreeWidgetItem *item = tree->currentItem();
-        while (item && item->parent()) {
-            item = item->parent();
-        }
-        if (item && m_core.pluginResetConfirmations(item->data(0, Qt::UserRole).toString())) {
-            statusBar()->showMessage(
-                tr("The plugin will ask again before running programs or reading outside the "
-                   "project."),
-                5000);
-        }
-    });
-    connect(folder, &QPushButton::clicked, this, [this]() {
-        const QDir configDir(m_configDir);
-        const QString path = configDir.filePath(QStringLiteral("plugins"));
-        if (!QDir().mkpath(path)) {
-            statusBar()->showMessage(tr("Could not create the plugins folder."), 5000);
-            QMessageBox::warning(this, tr("Plugins"), tr("Could not create the plugins folder."));
-            return;
-        }
-        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
-            statusBar()->showMessage(tr("Could not open the plugins folder."), 5000);
-            QMessageBox::warning(this, tr("Plugins"), tr("Could not open the plugins folder."));
-            return;
-        }
-        statusBar()->showMessage(tr("Plugins folder opened."), 5000);
-    });
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    bool changed = false;
-    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        const QTreeWidgetItem *item = tree->topLevelItem(i);
-        const QString id = item->data(0, Qt::UserRole).toString();
-        const bool enabled = item->checkState(0) == Qt::Checked;
-        QStringList granted;
-        for (int c = 0; c < item->childCount(); ++c) {
-            if (item->child(c)->checkState(0) == Qt::Checked) {
-                granted.append(item->child(c)->data(0, Qt::UserRole).toString());
-            }
-        }
-        // Only what the user changed becomes a decision.
-        const bool same = m_core.pluginDecided(id) && enabled == m_core.pluginEnabled(id) &&
-                          (!enabled || granted == m_core.pluginGranted(id));
-        if (!same) {
-            m_core.decidePlugin(id, enabled, granted);
-            changed = true;
-        }
-    }
-    if (changed) {
-        statusBar()->showMessage(tr("Plugin changes apply when Ferny restarts."), 5000);
-    }
-}
-
-QStringList MainWindow::pluginSummary() const {
-    QStringList summary;
-    for (const QString &id : m_pluginIds) {
-        summary.append(id + QLatin1Char('=') + m_core.pluginStatus(id));
-    }
-    return summary;
 }
 
 // --- Templates and snippets (H2.5b) --------------------------------------------
@@ -3271,554 +2178,6 @@ bool MainWindow::expandSnippet(FernyEditor *editor) {
     return true;
 }
 
-// --- Projects (H2.5a) ------------------------------------------------------------
-
-bool MainWindow::closeEveryTab() {
-    for (int index = m_tabs->count() - 1; index >= 0; --index) {
-        if (!closeTab(index)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool MainWindow::openProject(const QString &folder, bool atStart) {
-    if (!atStart) {
-        if (!m_core.projectRoot().isEmpty() && !closeProject()) {
-            return false;
-        }
-        saveSession();  // the global session, before its files are closed
-        if (!closeEveryTab()) {
-            return false;
-        }
-    }
-    switch (m_core.openProject(folder)) {
-        case 0:
-            break;
-        case 1:
-            showMessage(tr("There is no project in that folder (.ferny/project.toml)."));
-            return false;
-        default:
-            showMessage(tr("The project file is not valid."));
-            return false;
-    }
-    for (const QString &warning : m_core.projectWarnings()) {
-        m_messageWindow->appendMessage(tr("Project: %1").arg(warning));
-    }
-    const QString session =
-        m_configDir.isEmpty() ? QString() : m_core.projectSessionFile(m_configDir);
-    const int active = session.isEmpty() ? -1 : m_core.queueProjectSession(session);
-    if (active >= 0) {
-        openPendingWithActive(active);
-    }
-    m_files->setRoot(m_core.projectBase());
-    statusBar()->showMessage(tr("Project %1 opened.").arg(m_core.displayName(m_core.projectName())),
-                             3000);
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        applyHighlighting(editorAt(index));
-    }
-    updateTitle();
-    updateStatus();
-    return true;
-}
-
-bool MainWindow::closeProject() {
-    if (m_core.projectRoot().isEmpty()) {
-        return true;
-    }
-    const int active = collectSessionFiles();
-    if (!m_configDir.isEmpty()) {
-        m_core.saveProjectSession(m_core.projectSessionFile(m_configDir), active);
-    }
-    if (!closeEveryTab()) {
-        return false;
-    }
-    m_core.closeProject();  // brings the global session's files back
-    m_core.queueSessionFiles();
-    openPendingWithActive(m_core.sessionActiveIndex());
-    updateTitle();
-    updateStatus();
-    return true;
-}
-
-void MainWindow::chooseProject() {
-    const QString folder =
-        m_smoke ? m_smokeInput
-                : QFileDialog::getExistingDirectory(this, tr("Open Project (folder with .ferny)"));
-    if (!folder.isEmpty()) {
-        openProject(folder);
-    }
-}
-
-void MainWindow::newProject() {
-    const QString folder =
-        m_smoke ? m_smokeInput : QFileDialog::getExistingDirectory(this, tr("New Project Folder"));
-    if (folder.isEmpty()) {
-        return;
-    }
-    QString name = QFileInfo(folder).fileName();
-    if (!m_smoke) {
-        bool ok = false;
-        name = QInputDialog::getText(this, tr("New Project"), tr("Name:"), QLineEdit::Normal, name,
-                                     &ok);
-        if (!ok) {
-            return;
-        }
-    }
-    switch (m_core.createProject(folder, name)) {
-        case 0:
-            openProject(folder);
-            break;
-        case 1:
-            showMessage(tr("That folder already has a project; open it instead."));
-            break;
-        default:
-            showMessage(tr("The project could not be created."));
-            break;
-    }
-}
-
-void MainWindow::importGeanyProject() {
-    const QString file =
-        m_smoke ? m_smokeInput
-                : QFileDialog::getOpenFileName(this, tr("Import Geany Project"), QString(),
-                                               tr("Geany projects (*.geany)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    const QString target = m_core.previewGeanyProject(file);
-    if (target.isEmpty()) {
-        showMessage(tr("That Geany project cannot be imported."));
-        return;
-    }
-    // Preview first: nothing is written until the user agrees (T11).
-    QMessageBox box(this);
-    box.setWindowTitle(tr("Import Geany Project"));
-    box.setText(tr("Create a Ferny project in %1? Imported build commands run only once the "
-                   "folder is trusted.")
-                    .arg(m_core.displayName(target)));
-    box.setInformativeText(m_core.geanyProjectImported().join(QLatin1Char('\n')));
-    const QStringList left = m_core.geanyProjectNotImported();
-    if (!left.isEmpty()) {
-        box.setDetailedText(tr("Not imported:") + QLatin1Char('\n') + left.join(QLatin1Char('\n')));
-    }
-    box.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
-    if (!m_smoke && box.exec() != QMessageBox::Yes) {
-        return;
-    }
-    if (!m_core.applyGeanyProject()) {
-        showMessage(tr("The project could not be written (a project may already exist there)."));
-        return;
-    }
-    for (const QString &item : left) {
-        m_messageWindow->appendMessage(tr("Not imported from the Geany project: %1").arg(item));
-    }
-    openProject(target);
-}
-
-void MainWindow::applyDocument(FernyEditor *editor, const QByteArray &utf8) {
-    const quint64 id = editor->documentId();
-    const DocumentInfo info = m_core.documentInfo(id);
-    editor->setReadOnly(false);
-    detectFiletype(editor, utf8);
-    editor->setUtf8Text(utf8);
-    editor->setEolMode(static_cast<int>(info.eol));
-    editor->setReadOnly(info.read_only != ReadOnlyState::Writable);
-
-    QString message;
-    if (info.read_only == ReadOnlyState::MalformedEncoding) {
-        message = tr("Some bytes are not valid %1; the document is read-only. "
-                     "Reload it with the right encoding or set an encoding to edit it.")
-                      .arg(m_core.documentEncoding(id));
-    } else if (info.read_only == ReadOnlyState::Permissions) {
-        message = tr("The file is read-only.");
-    } else if (info.large) {
-        message = tr("Large file: syntax highlighting is off.");
-    } else if (const int bidi = m_core.countBidiControls(utf8); bidi > 0) {
-        // Trojan Source (T7): the controls are drawn as labels, not applied.
-        message =
-            tr("Warning: the file contains %n bidirectional control character(s); "
-               "they are shown as labels.",
-               nullptr, bidi);
-    } else if (info.mixed_eol) {
-        message = tr("The file mixes line endings; new lines use %1.").arg(eolName(info.eol));
-    }
-    statusBar()->showMessage(message);
-    updateTabLabel(editor);
-    updateTitle();
-    updateStatus();
-    lspSync(editor);
-}
-
-// --- Saving and reloading --------------------------------------------------------
-
-bool MainWindow::save(FernyEditor *editor) {
-    if (!editor) {
-        return false;
-    }
-    const quint64 id = editor->documentId();
-    if (!m_core.documentInfo(id).has_path) {
-        return saveAs(editor);
-    }
-    applySaveTransforms(editor);
-    runBeforeSave(editor);
-    SaveStatus status = m_core.saveDocument(id, editor->utf8Text(), false);
-    if (status == SaveStatus::ModifiedExternally) {
-        const auto answer =
-            QMessageBox::warning(this, tr("File Changed on Disk"),
-                                 tr("Another program changed or deleted %1 since it was opened. "
-                                    "Overwrite it with the text in the editor?")
-                                     .arg(QFileInfo(m_core.documentPath(id)).fileName()),
-                                 QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel);
-        if (answer != QMessageBox::Save) {
-            return false;
-        }
-        status = m_core.saveDocument(id, editor->utf8Text(), true);
-    }
-    return reportSave(editor, status);
-}
-
-bool MainWindow::saveAs(FernyEditor *editor) {
-    if (!editor) {
-        return false;
-    }
-    const quint64 id = editor->documentId();
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save As"), m_core.documentPath(id));
-    if (path.isEmpty()) {
-        return false;
-    }
-    const bool saved = reportSave(editor, m_core.saveDocumentAs(id, path, editor->utf8Text()));
-    if (saved) {
-        const DocumentInfo info = m_core.documentInfo(id);
-        editor->setReadOnly(info.read_only != ReadOnlyState::Writable);
-        detectFiletype(editor, editor->utf8Text().left(256));
-        m_core.addRecentFile(path);
-    }
-    return saved;
-}
-
-bool MainWindow::saveAll() {
-    bool allSaved = true;
-    for (int i = 0; i < m_tabs->count(); ++i) {
-        FernyEditor *editor = editorAt(i);
-        if (editor &&
-            (editor->isModified() || !m_core.documentInfo(editor->documentId()).has_path)) {
-            if (!save(editor)) {
-                allSaved = false;
-            }
-        }
-    }
-    return allSaved;
-}
-
-namespace {
-
-// Scintilla colours are 0xBBGGRR; exports use 0xRRGGBB.
-quint32 rgb(sptr_t bgr) {
-    const auto c = static_cast<quint32>(bgr);
-    return ((c & 0xffU) << 16) | (c & 0xff00U) | ((c >> 16) & 0xffU);
-}
-
-}  // namespace
-
-QString MainWindow::documentTitle(FernyEditor *editor) const {
-    const QString path = m_core.documentPath(editor->documentId());
-    return path.isEmpty() ? tr("untitled") : QFileInfo(path).fileName();
-}
-
-void MainWindow::printDocument(FernyEditor *editor, QPagedPaintDevice *device,
-                               const QString &title) {
-    // One painter for the whole job: Scintilla draws with it because the
-    // device is already painting (ending a painter would end the job).
-    editor->send(SCI_SETPRINTCOLOURMODE, SC_PRINT_COLOURONWHITE);
-    editor->send(SCI_SETPRINTWRAPMODE, SC_WRAP_WORD);
-    // The long-line marker is an editing aid, not part of the document.
-    const sptr_t edge = editor->send(SCI_GETEDGEMODE);
-    editor->send(SCI_SETEDGEMODE, EDGE_NONE);
-    QPainter painter(device);
-    QFont headerFont = painter.font();
-    headerFont.setPointSize(9);
-    painter.setFont(headerFont);
-    const int header = painter.fontMetrics().height() * 2;
-    const int width = device->width();
-    const int height = device->height() - header;
-    const auto length = static_cast<Sci_Position>(editor->length());
-    Sci_Position pos = 0;
-    int pageNumber = 1;
-    do {
-        if (pageNumber > 1) {
-            device->newPage();
-        }
-        painter.save();
-        painter.setFont(headerFont);
-        const QRect line(0, 0, width, header / 2);
-        painter.drawText(line, Qt::AlignLeft | Qt::AlignVCenter, title);
-        painter.drawText(line, Qt::AlignRight | Qt::AlignVCenter, tr("Page %1").arg(pageNumber));
-        painter.drawLine(0, header * 3 / 4, width, header * 3 / 4);
-        painter.translate(0, header);
-        Sci_RangeToFormatFull range{};
-        range.hdc = device;
-        range.hdcTarget = device;
-        range.rc = {0, 0, width, height};
-        range.rcPage = range.rc;
-        range.chrg = {pos, length};
-        const auto next = static_cast<Sci_Position>(
-            editor->send(SCI_FORMATRANGEFULL, 1, reinterpret_cast<sptr_t>(&range)));
-        painter.restore();
-        if (next <= pos) {
-            break;  // nothing fits: never loop
-        }
-        pos = next;
-        ++pageNumber;
-    } while (pos < length);
-    editor->send(SCI_SETEDGEMODE, static_cast<uptr_t>(edge));
-}
-
-bool MainWindow::exportCurrent(const QString &kind, const QString &path) {
-    FernyEditor *editor = currentEditor();
-    if (!editor) {
-        return false;
-    }
-    const QString title = documentTitle(editor);
-    if (kind == QStringLiteral("pdf")) {
-        // Into memory, then written atomically like a save (T9).
-        QBuffer buffer;
-        buffer.open(QIODevice::WriteOnly);
-        {
-            QPdfWriter writer(&buffer);
-            writer.setPageSize(QPageSize(QPageSize::A4));
-            writer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
-            writer.setResolution(300);
-            writer.setTitle(title);
-            writer.setCreator(QStringLiteral("Ferny"));
-            printDocument(editor, &writer, title);
-        }
-        return m_core.writeExport(path, buffer.data());
-    }
-    // Styles of every byte and the look of each style used.
-    editor->send(SCI_COLOURISE, 0, -1);
-    const QByteArray text = editor->utf8Text();
-    QByteArray styles(text.size(), '\0');
-    QSet<int> used;
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        const auto style = static_cast<int>(editor->send(SCI_GETSTYLEAT, static_cast<uptr_t>(i)));
-        styles[i] = static_cast<char>(style);
-        used.insert(style);
-    }
-    QStringList looks;
-    for (const int style : used) {
-        const auto s = static_cast<uptr_t>(style);
-        looks.append(QStringLiteral("%1 %2 %3 %4 %5")
-                         .arg(style)
-                         .arg(rgb(editor->send(SCI_STYLEGETFORE, s)))
-                         .arg(rgb(editor->send(SCI_STYLEGETBACK, s)))
-                         .arg(editor->send(SCI_STYLEGETBOLD, s) ? 1 : 0)
-                         .arg(editor->send(SCI_STYLEGETITALIC, s) ? 1 : 0));
-    }
-    const auto background = static_cast<int>(rgb(editor->send(SCI_STYLEGETBACK, STYLE_DEFAULT)));
-    return m_core.exportDocument(kind, path, text, styles, looks, background, title,
-                                 static_cast<int>(editor->send(SCI_GETTABWIDTH)));
-}
-
-int MainWindow::autosaveNow() {
-    if (m_core.settingValue(QStringLiteral("files.autosave")) != QStringLiteral("true")) {
-        return 0;
-    }
-    int saved = 0;
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        FernyEditor *editor = editorAt(index);
-        const quint64 id = editor->documentId();
-        // Never untitled or read-only documents; never asks (a file changed
-        // on disk waits for the user's own save).
-        if (!editor->isModified() || editor->isReadOnly() || !m_core.documentInfo(id).has_path) {
-            continue;
-        }
-        if (m_core.saveDocument(id, editor->utf8Text(), false) == SaveStatus::Ok) {
-            reportSave(editor, SaveStatus::Ok);
-            ++saved;
-        }
-    }
-    return saved;
-}
-
-SaveStatus MainWindow::saveCurrentAs(const QString &path) {
-    FernyEditor *editor = currentEditor();
-    return m_core.saveDocumentAs(editor->documentId(), path, editor->utf8Text());
-}
-
-bool MainWindow::reportSave(FernyEditor *editor, SaveStatus status) {
-    if (status != SaveStatus::Ok) {
-        const QString path = m_core.documentPath(editor->documentId());
-        showMessage(path.isEmpty()
-                        ? saveMessage(status)
-                        : tr("%1: %2").arg(m_core.displayName(QFileInfo(path).fileName()),
-                                           saveMessage(status)));
-        return false;
-    }
-    editor->setSavePoint();
-    m_core.lspSave(editor->documentId());
-    if (!m_files->root().isEmpty()) {
-        m_core.gitStatus(m_files->root());  // marks follow the save (H4.2d)
-    }
-    statusBar()->showMessage(tr("Saved."), 3000);
-    updateTabLabel(editor);
-    updateTitle();
-    updateStatus();
-    emitPluginEvent(QStringLiteral("document.saved"), editor);
-    return true;
-}
-
-void MainWindow::reload(FernyEditor *editor, const QString &encoding) {
-    if (!editor || !m_core.documentInfo(editor->documentId()).has_path) {
-        return;
-    }
-    if (editor->isModified()) {
-        const auto answer = QMessageBox::question(
-            this, tr("Reload"), tr("Discard the unsaved changes and reload the file?"),
-            QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
-        if (answer != QMessageBox::Discard) {
-            return;
-        }
-    }
-    QByteArray contents;
-    const LoadStatus status = m_core.reloadDocument(editor->documentId(), encoding, contents);
-    if (status != LoadStatus::Ok) {
-        statusBar()->showMessage(loadMessage(status));
-        return;
-    }
-    applyDocument(editor, contents);
-}
-
-void MainWindow::reloadWithEncoding() {
-    FernyEditor *editor = currentEditor();
-    if (!editor || !m_core.documentInfo(editor->documentId()).has_path) {
-        return;
-    }
-    const QString encoding = chooseEncoding(tr("Reload With Encoding"));
-    if (!encoding.isEmpty()) {
-        reload(editor, encoding);
-    }
-}
-
-void MainWindow::setEncoding() {
-    FernyEditor *editor = currentEditor();
-    const QString encoding = chooseEncoding(tr("Set Encoding"));
-    if (!editor || encoding.isEmpty()) {
-        return;
-    }
-    if (!m_core.setDocumentEncoding(editor->documentId(), encoding)) {
-        statusBar()->showMessage(loadMessage(LoadStatus::UnknownEncoding));
-        return;
-    }
-    const DocumentInfo info = m_core.documentInfo(editor->documentId());
-    editor->setReadOnly(info.read_only != ReadOnlyState::Writable);
-    statusBar()->showMessage(tr("The file will be saved as %1.").arg(encoding));
-    updateStatus();
-}
-
-QString MainWindow::chooseEncoding(const QString &title) {
-    const QStringList encodings = m_core.supportedEncodings();
-    const int current = encodings.indexOf(m_core.documentEncoding(documentId()));
-    bool ok = false;
-    const QString choice = QInputDialog::getItem(this, title, tr("Encoding:"), encodings,
-                                                 current < 0 ? 0 : current, false, &ok);
-    return ok ? choice : QString();
-}
-
-bool MainWindow::maybeSaveChanges(FernyEditor *editor) {
-    if (!editor || !editor->isModified()) {
-        return true;
-    }
-    const QString path = m_core.documentPath(editor->documentId());
-    const QString name = path.isEmpty() ? tr("Untitled") : QFileInfo(path).fileName();
-    const auto answer = QMessageBox::warning(
-        this, tr("Unsaved Changes"), tr("%1 has unsaved changes. Save them?").arg(name),
-        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    if (answer == QMessageBox::Save) {
-        return save(editor);
-    }
-    return answer == QMessageBox::Discard;
-}
-
-void MainWindow::closeEvent(QCloseEvent *event) {
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        if (editorAt(index)->isModified()) {
-            m_tabs->setCurrentIndex(index);
-            if (!maybeSaveChanges(editorAt(index))) {
-                event->ignore();
-                return;
-            }
-        }
-    }
-    saveSession();
-    saveSettings();
-    m_core.lspShutdownAll();
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        m_core.closeDocument(editorAt(index)->documentId());
-    }
-    event->accept();
-}
-
-// --- External changes ------------------------------------------------------------
-
-void MainWindow::changeEvent(QEvent *event) {
-    QMainWindow::changeEvent(event);
-    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
-        checkExternalChanges();
-    }
-}
-
-void MainWindow::checkExternalChanges() {
-    // A dialog shown here changes the activation again: do not re-enter.
-    if (m_checkingExternal) {
-        return;
-    }
-    m_checkingExternal = true;
-    for (int index = 0; index < m_tabs->count(); ++index) {
-        FernyEditor *editor = editorAt(index);
-        const quint64 id = editor->documentId();
-        const ExternalStatus state = m_core.externalState(id);
-        const QString name = QFileInfo(m_core.documentPath(id)).fileName();
-        const QString policy =
-            m_core.settingValue(QStringLiteral("files.reload_on_external_change"));
-        if (state == ExternalStatus::Modified && policy == QStringLiteral("never")) {
-            // Keep the editor's text; the next save asks before overwriting.
-            statusBar()->showMessage(tr("%1 was changed by another program.").arg(name));
-        } else if (state == ExternalStatus::Modified && policy == QStringLiteral("always") &&
-                   !editor->isModified()) {
-            QByteArray contents;
-            if (m_core.reloadDocument(id, QString(), contents) == LoadStatus::Ok) {
-                applyDocument(editor, contents);
-            }
-        } else if (state == ExternalStatus::Modified) {
-            m_tabs->setCurrentIndex(index);
-            const auto answer = QMessageBox::question(
-                this, tr("File Changed on Disk"),
-                editor->isModified()
-                    ? tr("Another program changed %1. Reload it and lose your unsaved changes?")
-                          .arg(name)
-                    : tr("Another program changed %1. Reload it?").arg(name),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-            if (answer == QMessageBox::Yes) {
-                QByteArray contents;
-                const LoadStatus status = m_core.reloadDocument(id, QString(), contents);
-                if (status == LoadStatus::Ok) {
-                    applyDocument(editor, contents);
-                } else {
-                    statusBar()->showMessage(loadMessage(status));
-                }
-            } else {
-                // Keep the editor's text; the next save overwrites the file.
-                m_core.acceptExternalState(id);
-            }
-        } else if (state == ExternalStatus::Deleted) {
-            statusBar()->showMessage(
-                tr("%1 was deleted by another program. Saving creates it again.").arg(name));
-        }
-    }
-    m_checkingExternal = false;
-}
-
 // --- Labels ---------------------------------------------------------------------
 
 void MainWindow::updateTabLabel(FernyEditor *editor) {
@@ -3828,9 +2187,24 @@ void MainWindow::updateTabLabel(FernyEditor *editor) {
     }
     const QString path = m_core.documentPath(editor->documentId());
     const QString name = path.isEmpty() ? tr("Untitled") : QFileInfo(path).fileName();
-    m_tabs->setTabText(index, editor->isModified() ? QStringLiteral("*") + name : name);
+    // A dot marks unsaved changes (v0.6.53); screen readers hear "modified".
+    m_tabs->setTabText(index, editor->isModified() ? name + QStringLiteral(" ●") : name);
+    m_tabs->tabBar()->setAccessibleTabName(
+        index, editor->isModified() ? tr("%1, modified").arg(name) : name);
     m_tabs->setTabToolTip(index, path);
     refreshDocuments();
+}
+
+// The close button shows on the current tab and the one under the mouse.
+void MainWindow::updateTabCloseButtons(int hovered) {
+    QTabBar *bar = m_tabs->tabBar();
+    const auto side = static_cast<QTabBar::ButtonPosition>(
+        bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
+    for (int index = 0; index < bar->count(); ++index) {
+        if (QWidget *button = bar->tabButton(index, side)) {
+            button->setVisible(index == bar->currentIndex() || index == hovered);
+        }
+    }
 }
 
 void MainWindow::updateTitle() {
@@ -3892,6 +2266,12 @@ void MainWindow::updateStatus() {
     const QString path = m_core.documentPath(id);
     const bool trusted = !path.isEmpty() && m_core.isTrusted(QFileInfo(path).absolutePath());
     m_trust->setText(trusted ? tr("Trusted") : tr("Restricted"));
+    if (m_trust->property("trusted").toBool() != trusted ||
+        !m_trust->property("trusted").isValid()) {
+        m_trust->setProperty("trusted", trusted);
+        m_trust->style()->unpolish(m_trust);  // the chip's colour follows the property
+        m_trust->style()->polish(m_trust);
+    }
     m_trust->setToolTip(trusted ? tr("This folder is trusted.")
                                 : tr("Restricted mode: nothing from this folder is run. "
                                      "Document → Trust Folder… to trust it."));
@@ -3908,6 +2288,41 @@ void MainWindow::updateCursorStatus() {
                             .arg(editor->lineCount())
                             .arg(editor->cursorColumn()));
     m_selection->setText(tr("Sel %1").arg(editor->selectedCharacters()));
+    updateBreadcrumb();
+}
+
+void MainWindow::updateBreadcrumb() {
+    const FernyEditor *editor = currentEditor();
+    if (!editor || !m_breadcrumb) {
+        return;
+    }
+    const QString path = m_core.documentPath(editor->documentId());
+    QStringList parts;
+    if (path.isEmpty()) {
+        parts.append(tr("Untitled"));
+    } else {
+        const QFileInfo info(path);
+        parts.append(m_core.displayName(info.dir().dirName()));
+        parts.append(m_core.displayName(info.fileName()));
+    }
+    // The innermost symbol that starts at or above the cursor.
+    const int cursorLine = editor->cursorLine();
+    int best = 0;
+    QString symbol;
+    for (int g = 0; g < m_symbols->topLevelItemCount(); ++g) {
+        const QTreeWidgetItem *group = m_symbols->topLevelItem(g);
+        for (int i = 0; i < group->childCount(); ++i) {
+            const int line = group->child(i)->data(0, Qt::UserRole).toInt();
+            if (line <= cursorLine && line >= best) {
+                best = line;
+                symbol = group->child(i)->text(0);
+            }
+        }
+    }
+    if (!symbol.isEmpty()) {
+        parts.append(symbol);
+    }
+    m_breadcrumb->setText(parts.join(QStringLiteral("  ›  ")));
 }
 
 void MainWindow::showAbout() {

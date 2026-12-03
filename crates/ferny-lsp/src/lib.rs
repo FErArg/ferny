@@ -295,6 +295,26 @@ fn bounded(text: &str) -> String {
     neutralised(&text[..end])
 }
 
+/// Longest inline diagnostic shown at the end of a line, in characters.
+pub const MAX_INLINE_CHARS: usize = 200;
+
+/// A diagnostic message as one plain line for an end-of-line annotation
+/// (threat T7): neutralised (escape sequences removed, control and bidi
+/// characters escaped), whitespace runs and line breaks collapsed to one
+/// space, at most [`MAX_INLINE_CHARS`] characters (the last one `…` when cut).
+pub fn inline_message(message: &str) -> String {
+    let line = neutralised(message)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if line.chars().count() <= MAX_INLINE_CHARS {
+        return line;
+    }
+    let mut cut: String = line.chars().take(MAX_INLINE_CHARS - 1).collect();
+    cut.push('…');
+    cut
+}
+
 fn neutralised(text: &str) -> String {
     ferny_build::neutralise(text.as_bytes())
 }

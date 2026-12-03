@@ -19,6 +19,8 @@ Lightweight, native, cross-platform programmer's editor inspired by Geany.
 | `crates/ferny-search` | Rust | Find/replace, find in files | Trusted |
 | `crates/ferny-build` | Rust | Spawning build commands, error parsing | Security-critical (process execution) |
 | `crates/ferny-lsp` | Rust | Language server client | Security-critical (process execution) |
+| `crates/ferny-agent` | Rust | External AI agent client over ACP (phase A, F1: config, launch gate, bounded transport, handshake and session) | Security-critical (process execution, file writes via permission) |
+| `crates/ferny-bridge` (agent panel) | Rust + Qt | `AgentPanel` QObject exposes the panel state and permission answers to `ui/` | Security-critical (only crate with unsafe code, FFI) |
 | `crates/ferny-plugin` | Rust + Lua 5.4 | Plugin host, sandbox, permissions | Security-critical (untrusted code) |
 | `third_party/` | C/C++, CMake | Scintilla, Lexilla, Corrosion, cxx-qt-cmake (pinned) | Third-party, pinned |
 
@@ -88,6 +90,14 @@ escaped) for the linear-time `regex` engine; the UI sends the document's
 UTF-8 text and receives byte ranges or replaced text. Find in files runs
 on a background thread started by the bridge and reports back on the Qt
 thread (`findInFilesFinished`); a generation counter drops stale results.
+The find bar (`ui/src/findbar.*`) only collects the query; `MainWindow`
+(`mainwindow_search.cpp`) runs a debounced live search through
+`search::find_all` (bounded by `MAX_RESULTS`, off above 4 MiB), marks the
+matches with Scintilla indicator 13 and shows “N of M”. The bar is docked
+in the central layout or floats over the current editor
+(`ui.find_bar_position`), in the corner `ui.find_bar_corner` chosen with
+its grip (drag onto one of four zones, or click and pick); bar and zones
+are always children of the central widget.
 
 Settings (H1.5a): `ferny-config` declares every setting once
 (`settings::DESCRIPTORS`: key, type, range, default, title); layers are
@@ -105,9 +115,42 @@ Scintilla editor. The fixed toolbar uses embedded Lucide SVG resources; Help →
 About is a dialog with fixed, validated links: HTTPS project, author and icon
 attribution links, plus the `mailto:` contact address (v0.6.13).
 Preferences (H1.5a, redesigned in H5.2) remain descriptor-driven: the dialog
-presents every descriptor exactly once in the categories General, Editor,
-Files, Templates and Security, links to the separate shortcuts editor and
-exposes trusted-folder revocation, which takes effect immediately.
+presents every descriptor exactly once in the categories General,
+Appearance, Editor, Files, Templates and Security, links to the separate
+shortcuts editor and exposes trusted-folder revocation, which takes effect
+immediately. Page and group placement is a presentation table in
+`ui/src/preferences.cpp` (v0.6.50); a key missing from it still appears on
+its section's page, so the core descriptors stay layout-free.
+Interface theme (v0.6.51): `ferny_config::theme` validates the colour
+tokens of `data/themes/{light,dark}.toml` (known names, `#RRGGBB` only,
+≤ 64 KiB, fail closed) and the bridge hands them to `ui/src/theme.cpp`,
+which sets the Fusion style, the `QPalette` and one style sheet template
+from the resources (`ui/style/ferny.qss`, `${token}` placeholders). No
+user-supplied style sheet is ever loaded, and the style sheet never paints
+the Scintilla viewport. The `ui.theme` setting is `light` (default), `dark`
+or `system` (follows `QStyleHints::colorScheme()`); `editor.color_scheme =
+auto` (default) pairs the editor with `ferny-light` / `ferny-dark` from
+`data/themes/colorschemes/`. Since v0.6.52, `ui.accent` (six presets) and
+`ui.high_contrast` come from the same token files, and the user may
+override tokens in `<config>/themes/<variant>.toml` (T25: same validation,
+whole file rejected on any error); Preferences apply each change at once
+and can duplicate or import colour schemes (`ferny_config::schemes`, written
+only to `<config>/colorschemes/`). Modernization plan approved (phases 1–5 of 5).
+Since v0.6.53 the docks use slim headers (`setTitleBarWidget`), the sidebar
+groups Documents and Files in one Explorer page, and the status bar shows
+the workspace trust state as a chip that is never hidden; the restricted
+banner can be dismissed for the current window only. Since v0.6.54 one
+popup (`ui/src/quickpicker.cpp`) serves Quick Open, the Command Palette and
+Go to Symbol; `MainWindow::showMessage` takes a severity and only errors and
+user-started results become toasts (`ui/src/toasts.cpp`; plugins cannot
+raise them); LSP diagnostics are also shown as end-of-line annotations whose
+text the core reduces to one neutralised line (`ferny_lsp::inline_message`).
+Since v0.6.55, on macOS with Qt ≥ 6.9, `ui.unified_title_bar` (default on,
+read at start-up) sets `Qt::ExpandedClientAreaHint` +
+`Qt::NoTitleBarBackgroundHint`: the title strip takes the theme's window
+colour and the contents stay below it (Qt's safe area); a press in the strip
+moves the window (`QWindow::startSystemMove`). Other systems keep the native
+title bar. The toolbar ends with a centred Quick Open field.
 Optional toolbar customization is not approved and remains pending.
 
 Geany import and user catalog (H1.5b): `ferny_config::geany` builds an
@@ -140,6 +183,12 @@ Packaging (H1.6c): `scripts/package-macos.sh` builds `Ferny.app`
 `packaging/README.md`), bundles Qt with
 `macdeployqt` (three plugins only, `qt.conf` inside the bundle), signs it
 ad-hoc and wraps it in a DMG with licences and a component list.
+
+Windows installer from macOS (v0.6.40): `scripts/package-exe-macos.sh`
+cross-compiles Ferny with MinGW-w64 and Qt 6.10.3 for Windows (toolchain in
+`packaging/windows/mingw-x64.cmake`) and packages it with NSIS
+(`packaging/windows/ferny.nsi`) into an unsigned `.exe`. It has not been run
+on Windows: not verified.
 
 Windows packaging (v0.6.14): `scripts/package-msi.ps1` builds
 `Ferny-v<version>-windows-x86_64.msi` with `windeployqt` (Qt 6.10.3, MSVC kit)

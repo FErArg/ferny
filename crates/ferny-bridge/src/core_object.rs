@@ -7,13 +7,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{QByteArray, QString, QStringList};
+use cxx_qt_lib::{QByteArray, QList, QString, QStringList};
 use ferny_build::{self as build, Placeholders, UserCommands};
 use ferny_config::geany::{self, ImportPlan};
 use ferny_config::keybindings::Keybindings;
 use ferny_config::project::{self as project, GeanyProjectPlan, Project, ProjectError};
 use ferny_config::settings::{self as config, Kind, Settings};
 use ferny_config::templates::{self as templates, Comment, Snippets, Values};
+use ferny_config::theme;
 use ferny_core::browse::{self, EntryKind, Listing};
 use ferny_core::command::{self, Dispatch, MenuItem, Registry};
 use ferny_core::document::{DocumentId, Documents, OpenError, ReadOnlyReason, SaveError};
@@ -293,6 +294,10 @@ pub mod qobject {
         include!("cxx-qt-lib/qstringlist.h");
         /// Qt string list.
         type QStringList = cxx_qt_lib::QStringList;
+
+        include!("cxx-qt-lib/qlist.h");
+        /// Qt list of 64-bit integers.
+        type QList_i64 = cxx_qt_lib::QList<i64>;
     }
 
     extern "RustQt" {
@@ -608,6 +613,20 @@ pub mod qobject {
             end: &mut i64,
         ) -> SearchStatus;
 
+        /// Every match in UTF-8 `text` as flattened byte ranges
+        /// `[start0, end0, start1, end1, …]`, at most `MAX_RESULTS` of them;
+        /// `truncated` is set when more exist. `Found` if there is one.
+        #[qinvokable]
+        #[cxx_name = "findAllInText"]
+        fn find_all_in_text(
+            self: &FernyCore,
+            text: &QByteArray,
+            pattern: &QString,
+            flags: u32,
+            out: &mut QList_i64,
+            truncated: &mut bool,
+        ) -> SearchStatus;
+
         /// The replacement for the match exactly at `start..end`.
         #[qinvokable]
         #[cxx_name = "replacementFor"]
@@ -695,6 +714,21 @@ pub mod qobject {
         #[cxx_name = "colorSchemeName"]
         fn color_scheme_name(self: &FernyCore, id: &QString) -> QString;
 
+        /// The interface theme `variant` (`light` or `dark`) with the
+        /// accent preset, the high-contrast overlay and the user's override
+        /// in `config_dir/themes/` (empty: none), as a flat list
+        /// `[token, #RRGGBB, …]`; empty if the variant is unknown. A
+        /// rejected override is logged (kind only) and left out (T25).
+        #[qinvokable]
+        #[cxx_name = "themeTokens"]
+        fn theme_tokens(
+            self: &FernyCore,
+            variant: &QString,
+            accent: &QString,
+            high_contrast: bool,
+            config_dir: &QString,
+        ) -> QStringList;
+
         /// Loads the settings layers (empty paths are skipped).
         #[qinvokable]
         #[cxx_name = "loadSettings"]
@@ -750,6 +784,28 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadUserCatalog"]
         fn load_user_catalog(self: Pin<&mut FernyCore>, config_dir: &QString) -> i32;
+
+        /// Copies colour scheme `id` to a new user scheme under
+        /// `config_dir/colorschemes/` and reloads the catalog; returns the
+        /// file written (empty on failure, T25).
+        #[qinvokable]
+        #[cxx_name = "duplicateColorScheme"]
+        fn duplicate_color_scheme(
+            self: Pin<&mut FernyCore>,
+            id: &QString,
+            config_dir: &QString,
+        ) -> QString;
+
+        /// Validates a Geany `.conf` or Ferny `.toml` colour scheme, writes
+        /// it under `config_dir/colorschemes/` and reloads the catalog;
+        /// returns its id (empty on failure, T25).
+        #[qinvokable]
+        #[cxx_name = "importColorScheme"]
+        fn import_color_scheme(
+            self: Pin<&mut FernyCore>,
+            path: &QString,
+            config_dir: &QString,
+        ) -> QString;
 
         /// Reads a Geany configuration directory and keeps the import plan.
         #[qinvokable]
@@ -1431,6 +1487,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "lspDiagnosticMessage"]
         fn lsp_diagnostic_message(self: &FernyCore, index: i32) -> QString;
+
+        /// The message of diagnostic `index` as one plain line of at most
+        /// 200 characters, for an end-of-line annotation (T7).
+        #[qinvokable]
+        #[cxx_name = "lspDiagnosticInline"]
+        fn lsp_diagnostic_inline(self: &FernyCore, index: i32) -> QString;
 
         /// Loads `trust.toml` (an empty path keeps trust in memory only).
         /// False if the file was invalid: nothing is trusted then.
@@ -2639,6 +2701,34 @@ impl qobject::FernyCore {
         }
     }
 
+    fn find_all_in_text(
+        &self,
+        text: &QByteArray,
+        pattern: &QString,
+        flags: u32,
+        out: &mut QList<i64>,
+        truncated: &mut bool,
+    ) -> SearchStatus {
+        let text = String::from_utf8_lossy(text.as_slice());
+        out.clear();
+        *truncated = false;
+        match core_search::find_all(&text, &query_from(pattern, flags), core_search::MAX_RESULTS) {
+            Ok((ranges, more)) => {
+                for (start, end) in &ranges {
+                    out.append(i64::try_from(*start).unwrap_or(i64::MAX));
+                    out.append(i64::try_from(*end).unwrap_or(i64::MAX));
+                }
+                *truncated = more;
+                if ranges.is_empty() {
+                    SearchStatus::NotFound
+                } else {
+                    SearchStatus::Found
+                }
+            }
+            Err(err) => search_error(err),
+        }
+    }
+
     fn replacement_for(
         &self,
         text: &QByteArray,
@@ -2781,6 +2871,47 @@ impl qobject::FernyCore {
             .unwrap_or_default()
     }
 
+    fn theme_tokens(
+        &self,
+        variant: &QString,
+        accent: &QString,
+        high_contrast: bool,
+        config_dir: &QString,
+    ) -> QStringList {
+        let Some(variant) = theme::Variant::from_name(&String::from(variant)) else {
+            return QStringList::default();
+        };
+        let config_dir = String::from(config_dir);
+        let user = if config_dir.is_empty() {
+            Ok(None)
+        } else {
+            theme::read_override(Path::new(&config_dir), variant)
+        };
+        let (resolved, rejected) = match user {
+            Ok(text) => theme::Theme::resolve(
+                variant,
+                &String::from(accent),
+                high_contrast,
+                text.as_deref(),
+            ),
+            Err(err) => (
+                theme::Theme::resolve(variant, &String::from(accent), high_contrast, None).0,
+                Some(err),
+            ),
+        };
+        if let Some(err) = rejected {
+            ferny_core::log::write(
+                "theme",
+                &format!("{} override ignored: {err}", variant.name()),
+            );
+        }
+        resolved
+            .pairs()
+            .into_iter()
+            .flat_map(|(token, value)| [QString::from(token), QString::from(value)])
+            .collect()
+    }
+
     fn load_settings(self: Pin<&mut Self>, system: &QString, user: &QString) {
         let system = String::from(system);
         let user = String::from(user);
@@ -2855,6 +2986,42 @@ impl qobject::FernyCore {
         let path = PathBuf::from(String::from(path));
         let keybindings = Keybindings::load(&path, &self.commands);
         self.rust_mut().get_mut().keybindings = keybindings;
+    }
+
+    fn duplicate_color_scheme(
+        mut self: Pin<&mut Self>,
+        id: &QString,
+        config_dir: &QString,
+    ) -> QString {
+        let dir = PathBuf::from(String::from(config_dir));
+        match ferny_config::schemes::duplicate(&self.catalog, &String::from(id), &dir) {
+            Ok((_, path)) => {
+                self.as_mut().load_user_catalog(config_dir);
+                QString::from(path.to_string_lossy().as_ref())
+            }
+            Err(err) => {
+                ferny_core::log::write("theme", &format!("duplicate scheme: {err}"));
+                QString::default()
+            }
+        }
+    }
+
+    fn import_color_scheme(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        config_dir: &QString,
+    ) -> QString {
+        let dir = PathBuf::from(String::from(config_dir));
+        match ferny_config::schemes::import(Path::new(&String::from(path)), &dir) {
+            Ok(id) => {
+                self.as_mut().load_user_catalog(config_dir);
+                QString::from(id.as_str())
+            }
+            Err(err) => {
+                ferny_core::log::write("theme", &format!("import scheme: {err}"));
+                QString::default()
+            }
+        }
     }
 
     fn load_user_catalog(self: Pin<&mut Self>, config_dir: &QString) -> i32 {
@@ -4580,6 +4747,12 @@ impl qobject::FernyCore {
             // Already neutralised (escape sequences removed, control and
             // bidi characters escaped); line breaks are kept.
             .map(|d| QString::from(d.3.as_str()))
+            .unwrap_or_default()
+    }
+
+    fn lsp_diagnostic_inline(&self, index: i32) -> QString {
+        self.lsp_converted(index)
+            .map(|d| QString::from(ferny_lsp::inline_message(&d.3).as_str()))
             .unwrap_or_default()
     }
 

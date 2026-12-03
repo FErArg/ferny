@@ -116,7 +116,7 @@ pub const DESCRIPTORS: &[Descriptor] = &[
     },
     Descriptor {
         key: "editor.long_line_marker",
-        title: "Long line marker column (0 = off)",
+        title: "Long line marker column",
         kind: Kind::Int { min: 0, max: 1000 },
         default: "72",
     },
@@ -131,6 +131,12 @@ pub const DESCRIPTORS: &[Descriptor] = &[
         title: "Show invisible characters",
         kind: Kind::Bool,
         default: "true",
+    },
+    Descriptor {
+        key: "editor.inline_diagnostics",
+        title: "Diagnostics at the end of the line",
+        kind: Kind::Choice(&["off", "errors", "all"]),
+        default: "errors",
     },
     Descriptor {
         key: "editor.word_wrap",
@@ -230,7 +236,7 @@ pub const DESCRIPTORS: &[Descriptor] = &[
     },
     Descriptor {
         key: "editor.tab_width",
-        title: "Tab width (0 = indentation width)",
+        title: "Tab width",
         kind: Kind::Int { min: 0, max: 16 },
         default: "0",
     },
@@ -244,7 +250,8 @@ pub const DESCRIPTORS: &[Descriptor] = &[
         key: "editor.color_scheme",
         title: "Colour scheme",
         kind: Kind::Scheme,
-        default: "default",
+        // `auto`: ferny-light with the light theme, ferny-dark with the dark.
+        default: "auto",
     },
     Descriptor {
         key: "files.default_encoding",
@@ -337,10 +344,47 @@ pub const DESCRIPTORS: &[Descriptor] = &[
         default: "",
     },
     Descriptor {
+        key: "ui.theme",
+        title: "Theme",
+        kind: Kind::Choice(&["light", "dark", "system"]),
+        default: "light",
+    },
+    Descriptor {
+        key: "ui.accent",
+        title: "Accent colour",
+        // Must match `theme::ACCENTS` (tested there).
+        kind: Kind::Choice(&["fern", "teal", "blue", "violet", "orange", "graphite"]),
+        default: "fern",
+    },
+    Descriptor {
+        key: "ui.high_contrast",
+        title: "High contrast",
+        kind: Kind::Bool,
+        default: "false",
+    },
+    Descriptor {
+        key: "ui.unified_title_bar",
+        title: "Unified title bar (macOS, applied on restart)",
+        kind: Kind::Bool,
+        default: "true",
+    },
+    Descriptor {
         key: "ui.language",
         title: "Language (applied on restart)",
         kind: Kind::Choice(&["system", "en", "es"]),
         default: "system",
+    },
+    Descriptor {
+        key: "ui.find_bar_position",
+        title: "Find bar position",
+        kind: Kind::Choice(&["bottom", "floating"]),
+        default: "bottom",
+    },
+    Descriptor {
+        key: "ui.find_bar_corner",
+        title: "Floating find bar corner",
+        kind: Kind::Choice(&["top_right", "top_left", "bottom_right", "bottom_left"]),
+        default: "top_right",
     },
     Descriptor {
         key: "files.browser_show_hidden",

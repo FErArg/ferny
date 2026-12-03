@@ -29,6 +29,16 @@ ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)" || {
   echo "check.sh: the script must live inside the Ferny Git repository" >&2; exit 2; }
 cd "$ROOT" || exit 2
 
+# Gate with the toolchain pinned in rust-toolchain.toml, whatever cargo comes
+# first on PATH (a stale cargo fails the rust-version and --locked checks).
+# rustup's proxy, not a toolchain's own binary, so `cargo +nightly` still works.
+PINNED_RUST="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml | head -n 1)"
+if [ -n "$PINNED_RUST" ] && command -v rustup >/dev/null 2>&1; then
+  CARGO_PROXY_DIR="${CARGO_HOME:-$HOME/.cargo}/bin"
+  if [ -x "$CARGO_PROXY_DIR/cargo" ]; then PATH="$CARGO_PROXY_DIR:$PATH"; export PATH; fi
+  export RUSTUP_TOOLCHAIN="$PINNED_RUST"
+fi
+
 RESULTS=()     # "STATUS|check|detail"
 FAILED=0
 SKIPPED=0
@@ -52,6 +62,14 @@ run() {
     echo "FAILED"; printf '%s\n' "$out" | tail -n 40 | sed 's/^/      /'
     fail "$name" "see output above"
   fi
+}
+
+not_in_build() { # not_in_build <crate>: fails if the crate is compiled for any target
+  local tree
+  grep -q "^name = \"$1\"\$" Cargo.lock || return 0 # gone from the lockfile entirely
+  tree="$(cargo tree --workspace --locked --target all -e normal,build -i "$1" 2>&1)" || {
+    printf '%s\n' "$tree"; return 1; } # fail closed when cargo tree itself fails
+  ! printf '%s\n' "$tree" | grep "^$1 v" >/dev/null
 }
 
 has_files() { # has_files <git pathspec...>: any tracked or new file matches
@@ -121,7 +139,10 @@ else
     skip "cargo deny" "cargo-deny or deny.toml missing"
   fi
   if cargo audit --version >/dev/null 2>&1 && [ -f Cargo.lock ]; then
-    run "cargo audit" cargo audit --deny warnings
+    # RUSTSEC-2026-0543 (chrono unmaintained) is ignored only while chrono stays out of the
+    # compiled graph; security exception with owner and expiry (see SECURITY.md).
+    run "cargo audit" cargo audit --deny warnings --ignore RUSTSEC-2026-0543
+    run "chrono not compiled" not_in_build chrono
   else
     skip "cargo audit" "cargo-audit or Cargo.lock missing"
   fi
@@ -149,7 +170,7 @@ if [ -f CMakeLists.txt ]; then
       export CCACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ferny-check/ccache" CCACHE_BASEDIR="$ROOT"
       cache_args=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
     fi
-    if run "cmake configure" cmake -S . -B "$BUILD_DIR" "${cache_args[@]}" -DCMAKE_BUILD_TYPE=Debug -DFERNY_WARNINGS_AS_ERRORS=ON; then
+    if run "cmake configure" cmake -S . -B "$BUILD_DIR" ${cache_args[@]+"${cache_args[@]}"} -DCMAKE_BUILD_TYPE=Debug -DFERNY_WARNINGS_AS_ERRORS=ON; then
       if run "cmake build" cmake --build "$BUILD_DIR" --parallel && { [ -x "$BUILD_DIR/ui/ferny" ] || [ -x "$BUILD_DIR/ui/Debug/ferny.exe" ]; }; then
         # -C Debug is required by multi-config generators (Visual Studio on Windows); single-config ones ignore it.
         # FIXTURES_SETUP/REQUIRED keep the order of dependent tests in parallel runs.

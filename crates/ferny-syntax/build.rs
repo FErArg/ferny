@@ -19,13 +19,21 @@ fn main() {
     let root =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir")).join("../../data");
     let mut out = String::new();
-    for (name, sub) in [
-        ("FILETYPES", "filetypes"),
-        ("COLOR_SCHEMES", "colorschemes"),
+    // Generated Geany data, plus Ferny's own schemes (data/themes/colorschemes,
+    // hand-written, paired with the interface themes).
+    for (name, subs) in [
+        ("FILETYPES", &["filetypes"][..]),
+        (
+            "COLOR_SCHEMES",
+            &["colorschemes", "themes/colorschemes"][..],
+        ),
     ] {
-        let dir = root.join(sub);
-        println!("cargo::rerun-if-changed={}", dir.display());
-        let files = list(&dir);
+        let mut files = Vec::new();
+        for sub in subs {
+            let dir = root.join(sub);
+            println!("cargo::rerun-if-changed={}", dir.display());
+            files.extend(list(&dir));
+        }
         writeln!(out, "pub(crate) static {name}: &[&str] = &[").expect("write");
         for file in files {
             let path = file.canonicalize().expect("canonical path");

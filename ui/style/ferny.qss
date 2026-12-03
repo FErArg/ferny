@@ -1,0 +1,353 @@
+/* Ferny interface style sheet (v0.6.51).
+ * Dollar-brace token placeholders are filled from data/themes/<variant>.toml by
+ * ui/src/theme.cpp; a placeholder left unfilled makes the theme fail closed.
+ * Radii 6/8 and spacing on a 4-point grid are fixed here, not tokens.
+ * Never style QAbstractScrollArea or its viewport: the editor (Scintilla)
+ * paints with its colour scheme. Combo and spin boxes keep Fusion's own
+ * look (palette only) so their arrows stay drawn. */
+
+QToolTip {
+    color: ${text};
+    background: ${raised};
+    border: 1px solid ${border};
+    padding: 4px 6px;
+}
+
+QMenu {
+    background: ${raised};
+    color: ${text};
+    border: 1px solid ${border};
+    padding: 4px;
+}
+QMenu::item {
+    padding: 4px 24px 4px 12px;
+    border-radius: 4px;
+}
+QMenu::item:selected {
+    background: ${selection};
+    color: ${text};
+}
+QMenu::item:disabled {
+    color: ${text_subtle};
+}
+QMenu::separator {
+    height: 1px;
+    background: ${border_soft};
+    margin: 4px 8px;
+}
+
+QMenuBar {
+    background: ${chrome};
+    color: ${text};
+}
+QMenuBar::item:selected {
+    background: ${hover};
+    border-radius: 4px;
+}
+
+QToolBar {
+    background: ${chrome};
+    border: 0;
+    border-bottom: 1px solid ${border};
+    padding: 4px 8px;
+    spacing: 2px;
+}
+QToolBar::separator {
+    width: 1px;
+    background: ${border};
+    margin: 6px 6px;
+}
+QToolButton {
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    padding: 4px;
+}
+QToolButton:hover {
+    background: ${hover};
+}
+QToolButton:pressed,
+QToolButton:checked {
+    background: ${selection};
+}
+
+QStatusBar {
+    background: ${chrome};
+    color: ${text_muted};
+    border-top: 1px solid ${border};
+}
+QStatusBar::item {
+    border: 0;
+}
+QStatusBar QLabel {
+    color: ${text_muted};
+    padding: 0 6px;
+}
+
+QMainWindow::separator {
+    background: ${border};
+    width: 1px;
+    height: 1px;
+}
+QSplitter::handle {
+    background: ${border};
+}
+QSplitter::handle:horizontal {
+    width: 1px;
+}
+QSplitter::handle:vertical {
+    height: 1px;
+}
+
+QDockWidget {
+    color: ${text_muted};
+}
+QDockWidget::title {
+    background: ${chrome};
+    padding: 6px 8px;
+    border-bottom: 1px solid ${border};
+}
+
+QTabWidget::pane {
+    border: 0;
+}
+QTabBar::tab {
+    background: transparent;
+    color: ${text_muted};
+    padding: 6px 12px;
+    margin-right: 2px;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}
+QTabBar::tab:hover:!selected {
+    background: ${hover};
+}
+QTabBar::tab:selected {
+    background: ${field};
+    color: ${text};
+    border-color: ${border};
+    border-top: 2px solid ${accent};
+}
+
+QPushButton {
+    background: ${raised};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 6px;
+    padding: 5px 14px;
+}
+QPushButton:hover {
+    background: ${hover};
+}
+QPushButton:pressed {
+    background: ${selection};
+}
+QPushButton:focus {
+    border-color: ${accent};
+}
+QPushButton:default {
+    background: ${accent};
+    color: ${on_accent};
+    border-color: ${accent};
+}
+QPushButton:disabled {
+    color: ${text_subtle};
+    background: ${window};
+}
+
+QLineEdit {
+    background: ${field};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: 6px;
+    padding: 3px 6px;
+    selection-background-color: ${selection};
+    selection-color: ${text};
+}
+QLineEdit:focus {
+    border: 1px solid ${accent};
+}
+
+QListView,
+QTreeView,
+QTableView {
+    background: ${sidebar};
+    color: ${text};
+    border: 0;
+    selection-background-color: ${selection};
+    selection-color: ${text};
+}
+QListView::item:hover,
+QTreeView::item:hover {
+    background: ${hover};
+}
+QListView::item:selected,
+QTreeView::item:selected {
+    background: ${selection};
+    color: ${text};
+}
+QHeaderView::section {
+    background: ${chrome};
+    color: ${text_muted};
+    border: 0;
+    border-bottom: 1px solid ${border};
+    padding: 4px 6px;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 0;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+    margin: 0;
+}
+QScrollBar::handle:vertical {
+    background: ${border};
+    border-radius: 3px;
+    min-height: 24px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal {
+    background: ${border};
+    border-radius: 3px;
+    min-width: 24px;
+    margin: 2px;
+}
+QScrollBar::handle:hover {
+    background: ${text_subtle};
+}
+QScrollBar::add-line,
+QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+QScrollBar::add-page,
+QScrollBar::sub-page {
+    background: transparent;
+}
+
+/* Preferences (v0.6.52): one card per group, theme cards, accent swatches. */
+QFrame#settingsCard {
+    background: ${raised};
+    border: 1px solid ${border_soft};
+    border-radius: 8px;
+}
+QFrame#settingsCard QLabel {
+    background: transparent;
+}
+QToolButton#themeCard {
+    border: 1px solid ${border_soft};
+    border-radius: 8px;
+    padding: 6px 6px 4px 6px;
+    color: ${text};
+}
+QToolButton#themeCard:checked {
+    background: ${selection};
+    border: 2px solid ${accent};
+}
+QToolButton#accentSwatch {
+    border: 2px solid transparent;
+    border-radius: 13px;
+    padding: 2px;
+}
+QToolButton#accentSwatch:checked {
+    border-color: ${text};
+    background: transparent;
+}
+
+/* Dock headers and Explorer sections (v0.6.53). */
+QWidget#dockHeader {
+    background: ${chrome};
+    border-bottom: 1px solid ${border};
+}
+QWidget#dockHeader QLabel {
+    color: ${text_muted};
+}
+QToolButton#sectionHeader {
+    background: ${sidebar};
+    color: ${text_muted};
+    border: 0;
+    border-bottom: 1px solid ${border_soft};
+    border-radius: 0;
+    padding: 4px 6px;
+    text-align: left;
+    font-weight: bold;
+}
+QToolButton#sectionHeader:hover {
+    background: ${hover};
+}
+
+/* Trust chip: accent when trusted, warning when restricted; always shown. */
+QStatusBar QLabel#trustChip {
+    border-radius: 8px;
+    padding: 1px 8px;
+    margin: 2px 4px;
+    color: ${on_accent};
+    background: ${warning};
+}
+QStatusBar QLabel#trustChip[trusted="true"] {
+    background: ${accent};
+}
+
+/* Quick picker, toasts and breadcrumb (v0.6.54). */
+QFrame#quickPicker {
+    background: ${raised};
+    border: 1px solid ${border};
+    border-radius: 10px;
+}
+QFrame#quickPicker QListWidget {
+    background: ${raised};
+}
+QFrame#toast {
+    background: ${raised};
+    border: 1px solid ${border};
+    border-left: 4px solid ${info};
+    border-radius: 8px;
+}
+QFrame#toast[error="true"] {
+    border-left-color: ${danger};
+}
+QFrame#toast QLabel {
+    color: ${text};
+}
+QPushButton#breadcrumb {
+    color: ${text_muted};
+    background: ${window};
+    border: 0;
+    border-bottom: 1px solid ${border_soft};
+    border-radius: 0;
+    padding: 3px 10px;
+    text-align: left;
+}
+QPushButton#breadcrumb:hover {
+    color: ${text};
+}
+
+/* Quick Open field in the toolbar (v0.6.55). */
+QPushButton#quickOpenField {
+    color: ${text_muted};
+    background: ${field};
+    border: 1px solid ${border_soft};
+    border-radius: 6px;
+    padding: 3px 12px;
+    text-align: left;
+}
+QPushButton#quickOpenField:hover {
+    border-color: ${border};
+    color: ${text};
+}
+
+/* Restricted-mode banner (R1): warning bar, icon, Trust and dismiss. */
+QWidget#restrictedBanner {
+    background: ${raised};
+    border-left: 4px solid ${warning};
+    border-bottom: 1px solid ${border};
+}
+QWidget#restrictedBanner QLabel {
+    color: ${text};
+}

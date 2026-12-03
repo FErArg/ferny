@@ -22,8 +22,8 @@ up would look blurry.
 
 ## Lucide icons
 
-`lucide/` contains the official Lucide SVG sources used by Ferny's toolbar and
-About dialog. They are sourced from `https://github.com/lucide-icons/lucide`
+`lucide/` contains the official Lucide SVG sources used by Ferny's toolbar, find
+bar and About dialog. They are sourced from `https://github.com/lucide-icons/lucide`
 and distributed under the ISC License; see the repository-root `NOTICE`.
 Ferny vendors only the icons it currently uses. The complete icon catalog is
 available from the upstream Lucide project.

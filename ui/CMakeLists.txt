@@ -7,6 +7,14 @@ qt_add_executable(ferny WIN32
     src/main.cpp
     src/mainwindow.cpp
     src/mainwindow.h
+    src/mainwindow_helpers.h
+    src/mainwindow_build.cpp
+    src/mainwindow_documents.cpp
+    src/mainwindow_lsp.cpp
+    src/mainwindow_plugins.cpp
+    src/mainwindow_project.cpp
+    src/mainwindow_search.cpp
+    src/mainwindow_save.cpp
     src/messagewindow.cpp
     src/messagewindow.h
     src/preferences.cpp
@@ -16,10 +24,20 @@ qt_add_executable(ferny WIN32
     src/fernyeditor.h
     src/filebrowser.cpp
     src/filebrowser.h
+    src/agentpanel.cpp
+    src/agentpanel.h
     src/findbar.cpp
     src/findbar.h
     src/singleinstance.cpp
     src/singleinstance.h
+    src/quickpicker.cpp
+    src/quickpicker.h
+    src/switchbutton.cpp
+    src/switchbutton.h
+    src/theme.cpp
+    src/theme.h
+    src/toasts.cpp
+    src/toasts.h
 )
 set_target_properties(ferny PROPERTIES AUTOMOC ON)
 
@@ -52,6 +70,11 @@ qt_add_resources(ferny "ferny_images"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/info.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/chevron-down.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/chevron-up.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/lucide/chevron-right.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/lucide/x.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/lucide/panel-bottom.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/lucide/picture-in-picture-2.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/lucide/grip-vertical.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/code.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/square.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/scissors.svg"
@@ -59,6 +82,15 @@ qt_add_resources(ferny "ferny_images"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/arrow-left.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/arrow-right.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/copy.svg"
+)
+
+# Interface style sheet template (v0.6.51), filled with the theme tokens
+# at run time by src/theme.cpp.
+qt_add_resources(ferny "ferny_style"
+    PREFIX "/style"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/style"
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/style/ferny.qss"
 )
 
 # Translations (H1.6b): ferny_es.ts compiled by lrelease and embedded under
@@ -148,10 +180,10 @@ if(BUILD_TESTING)
     ferny_smoke(ui_smoke_filetype_makefile "lexer=makefile .* filetype=makefile"
         "${FIXTURES}/Makefile")
     ferny_smoke(ui_smoke_filetype_custom "lexer=cpp .* filetype=arduino" "${FIXTURES}/sketch.ino")
-    ferny_smoke(ui_smoke_scheme_default "scheme=default back=ffffff" "${FIXTURES}/hello.cpp")
+    ferny_smoke(ui_smoke_scheme_default "scheme=auto back=ffffff" "${FIXTURES}/hello.cpp")
     ferny_smoke(ui_smoke_scheme_darcula "scheme=darcula back=3b3b3b"
         --color-scheme darcula "${FIXTURES}/hello.cpp")
-    ferny_smoke(ui_smoke_scheme_unknown "scheme=default back=ffffff"
+    ferny_smoke(ui_smoke_scheme_unknown "scheme=auto back=ffffff"
         --color-scheme no-such-scheme "${FIXTURES}/hello.cpp")
     ferny_smoke(ui_smoke_open_latin1 "encoding=windows-1252 bom=no eol=LF readonly=no"
         "${FIXTURES}/latin1.txt")
@@ -278,8 +310,28 @@ if(BUILD_TESTING)
     # English forced so the expected category titles are deterministic.
     set(PREFS_CONFIG "${CMAKE_CURRENT_BINARY_DIR}/prefs-config")
     file(MAKE_DIRECTORY "${PREFS_CONFIG}")
-    ferny_smoke(ui_prefs_categories "smoke: prefs coverage=ok rejected=0"
+    # fits=ok: no page needs scroll bars at the default size (English and
+    # Spanish, the longest strings).
+    ferny_smoke(ui_prefs_categories
+        "smoke: prefs coverage=ok rejected=0 pages=General[|]Appearance[|]View[|]Editor[|]Files[|]Templates[|]Security fits=ok"
         --smoke-prefs --language en --config-dir "${PREFS_CONFIG}")
+    ferny_smoke(ui_prefs_fit_es "smoke: prefs coverage=ok rejected=0 .* fits=ok"
+        --smoke-prefs --language es --config-dir "${PREFS_CONFIG}")
+
+    # Interface theme (v0.6.51): both themes reach palette and style sheet;
+    # the automatic scheme follows them (ferny-dark 0b1716, ferny-light white).
+    ferny_smoke(ui_theme_apply
+        "smoke: theme dark=ok back=0b1716 accent=6eab6f light=ok back=ffffff accent=457846"
+        --smoke-theme "${FIXTURES}/hello.cpp")
+    # User overrides (v0.6.52, T25): a valid light override changes the
+    # accent; an invalid dark one is ignored (built-in dark accent). Copied
+    # to the build tree because the run writes its log there.
+    file(COPY "${PROJECT_SOURCE_DIR}/test/security/fixtures/theme-override"
+        DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+    ferny_smoke(ui_theme_override
+        "smoke: theme dark=ok back=0b1716 accent=6eab6f light=ok back=ffffff accent=123456"
+        --smoke-theme --config-dir "${CMAKE_CURRENT_BINARY_DIR}/theme-override"
+        "${FIXTURES}/hello.cpp")
 
     # Symbols (H2.2): tree-sitter definitions in the Symbols sidebar.
     ferny_smoke(ui_symbols_cpp "smoke: symbols function:main:4" "${FIXTURES}/hello.cpp")
@@ -298,6 +350,16 @@ if(BUILD_TESTING)
         --smoke-command search.goto_symbol)
     ferny_smoke(ui_complete_word "length=128 .*cursor=8:11 " "${SYMBOLS_RS}:8:5" --smoke-type hel
         --smoke-command edit.complete_word)
+    # Quick picker (v0.6.54): prefix routing, first row chosen (as Enter).
+    ferny_smoke(ui_quickpicker_line "cursor=4:1 " "${SYMBOLS_RS}" --smoke-input ":4"
+        --smoke-command app.quick_open)
+    ferny_smoke(ui_quickpicker_symbol "cursor=6:1 " "${SYMBOLS_RS}" --smoke-input "@main"
+        --smoke-command app.quick_open)
+    ferny_smoke(ui_quickpicker_command "cursor=2:1 " "${SYMBOLS_RS}:7:13"
+        --smoke-input ">definition" --smoke-command app.quick_open)
+    # Toasts (v0.6.54): an error toast is also in the Messages tab.
+    ferny_smoke(ui_toast_mirrors_message "smoke: toast count=1 mirrored=yes"
+        --smoke-toast "Synthetic save failure")
     ferny_smoke(ui_command_palette "cursor=2:1 " "${SYMBOLS_RS}:7:13" --smoke-input definition
         --smoke-command app.command_palette)
 
@@ -417,7 +479,8 @@ if(BUILD_TESTING)
             --smoke-trust "${LSP_TESTS}/work")
         set_tests_properties(ui_lsp_trust PROPERTIES
             FIXTURES_REQUIRED lsp_clean FIXTURES_SETUP lsp_trusted)
-        ferny_smoke(ui_lsp_diagnostics "smoke: lsp status=0 diagnostics=1:3"
+        # v0.6.54: the error is also shown at the end of its line (default "errors").
+        ferny_smoke(ui_lsp_diagnostics "smoke: lsp status=0 diagnostics=1:3:inline"
             --config-dir "${LSP_TESTS}/cfg" "${LSP_TESTS}/work/broken.c" --smoke-lsp-wait)
         ferny_smoke(ui_lsp_secret_file_not_sent "smoke: lsp status=3 "
             --config-dir "${LSP_TESTS}/cfg" "${LSP_TESTS}/work/id_rsa.c" --smoke-lsp-wait)
@@ -473,6 +536,23 @@ if(BUILD_TESTING)
     ferny_smoke(ui_trust_applies "smoke: status .*[|]Trusted"
         --config-dir "${TRUST_CONFIG}" "${FIXTURES}/hello.cpp")
     set_tests_properties(ui_trust_applies PROPERTIES FIXTURES_REQUIRED trust_saved)
+    # Trust chip (v0.6.53): restricted, then trusted after Trust Folder; never hidden.
+    ferny_smoke(ui_trust_chip_restricted "smoke: trust-chip restricted visible=yes"
+        "${FIXTURES}/hello.cpp")
+    ferny_smoke(ui_trust_chip_trusted "smoke: trust-chip trusted visible=yes"
+        --config-dir "${TRUST_CONFIG}" "${FIXTURES}/hello.cpp")
+    set_tests_properties(ui_trust_chip_trusted PROPERTIES FIXTURES_REQUIRED trust_saved)
+    # Unified title bar (v0.6.55): on by default on macOS only; the setting
+    # turns it off; other systems keep the native title bar.
+    set(TITLEBAR_OFF "${CMAKE_CURRENT_BINARY_DIR}/titlebar-off")
+    file(WRITE "${TITLEBAR_OFF}/settings.toml" "[ui]\nunified_title_bar = false\n")
+    if(APPLE)
+        ferny_smoke(ui_titlebar_unified "smoke: titlebar unified=yes clear=yes" "${FIXTURES}/hello.cpp")
+    else()
+        ferny_smoke(ui_titlebar_unified "smoke: titlebar unified=no clear=yes" "${FIXTURES}/hello.cpp")
+    endif()
+    ferny_smoke(ui_titlebar_setting_off "smoke: titlebar unified=no clear=yes"
+        --config-dir "${TITLEBAR_OFF}" "${FIXTURES}/hello.cpp")
     ferny_smoke(ui_trust_root_refused "smoke: trust refused folders=0" --smoke-trust /)
 
     # Translations (H1.6b): embedded Spanish catalogue, by option and by

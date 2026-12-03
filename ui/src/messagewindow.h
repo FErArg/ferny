@@ -33,6 +33,8 @@ public:
     void showResults(const QString &summary);
 
     QString scribble() const;
+    // The Messages tab as text (test support).
+    QString messagesText() const;
     void setScribble(const QString &text);
 
     // Lines kept in Status and Messages.

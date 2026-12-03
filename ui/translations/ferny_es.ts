@@ -2,6 +2,137 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es">
 <context>
+    <name>ferny::AgentPanelWidget</name>
+    <message>
+        <source>Allow once</source>
+        <translation>Permitir una vez</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>Rechazar</translation>
+    </message>
+    <message>
+        <source>Starting the agent…</source>
+        <translation>Iniciando el agente…</translation>
+    </message>
+    <message>
+        <source>Agent ready</source>
+        <translation>Agente listo</translation>
+    </message>
+    <message>
+        <source>The agent is not available</source>
+        <translation>El agente no está disponible</translation>
+    </message>
+    <message>
+        <source>No agent running</source>
+        <translation>Ningún agente en marcha</translation>
+    </message>
+    <message>
+        <source>The agent asks to change: %1</source>
+        <translation>El agente pide cambiar: %1</translation>
+    </message>
+    <message>
+        <source>Absolute path to the agent program</source>
+        <translation>Ruta absoluta al programa del agente</translation>
+    </message>
+    <message>
+        <source>Ask the agent about this workspace</source>
+        <translation>Pregunta al agente sobre este espacio de trabajo</translation>
+    </message>
+    <message>
+        <source>Changed without your approval: %1</source>
+        <translation>Cambiado sin tu aprobación: %1</translation>
+    </message>
+    <message>
+        <source>Enter the agent program path.</source>
+        <translation>Escribe la ruta del programa del agente.</translation>
+    </message>
+    <message>
+        <source>No agent is running.</source>
+        <translation>No hay ningún agente en marcha.</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Enviar</translation>
+    </message>
+    <message>
+        <source>Start agent</source>
+        <translation>Iniciar agente</translation>
+    </message>
+    <message>
+        <source>Stop agent</source>
+        <translation>Detener agente</translation>
+    </message>
+    <message>
+        <source>The agent cannot start in this workspace.</source>
+        <translation>El agente no puede iniciarse en este espacio de trabajo.</translation>
+    </message>
+    <message>
+        <source>The agent&apos;s replies appear here.</source>
+        <translation>Aquí aparecen las respuestas del agente.</translation>
+    </message>
+    <message>
+        <source>The trust file is invalid; no workspace is trusted.</source>
+        <translation>El archivo de confianza no es válido; no hay ningún espacio de trabajo de confianza.</translation>
+    </message>
+    <message>
+        <source>Add file…</source>
+        <translation>Añadir archivo…</translation>
+    </message>
+    <message>
+        <source>Clear context</source>
+        <translation>Vaciar contexto</translation>
+    </message>
+    <message>
+        <source>Context items: %1</source>
+        <translation>Elementos de contexto: %1</translation>
+    </message>
+    <message>
+        <source>Add file to the agent context</source>
+        <translation>Añadir archivo al contexto del agente</translation>
+    </message>
+    <message>
+        <source>That file cannot be added: it must be inside the workspace.</source>
+        <translation>Ese archivo no puede añadirse: debe estar dentro del espacio de trabajo.</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Examinar…</translation>
+    </message>
+    <message>
+        <source>Trust this folder</source>
+        <translation>Confiar en esta carpeta</translation>
+    </message>
+    <message>
+        <source>This agent is disabled.</source>
+        <translation>Este agente está desactivado.</translation>
+    </message>
+    <message>
+        <source>This folder is not trusted yet. Trust it so the agent can work here.</source>
+        <translation>Esta carpeta aún no es de confianza. Confía en ella para que el agente pueda trabajar aquí.</translation>
+    </message>
+    <message>
+        <source>Choose the agent program with Browse…</source>
+        <translation>Elige el programa del agente con Examinar…</translation>
+    </message>
+    <message>
+        <source>That file is not an executable program.</source>
+        <translation>Ese archivo no es un programa ejecutable.</translation>
+    </message>
+    <message>
+        <source>Open a folder in the Files sidebar first.</source>
+        <translation>Abre primero una carpeta en la barra Archivos.</translation>
+    </message>
+    <message>
+        <source>Choose the agent program</source>
+        <translation>Elige el programa del agente</translation>
+    </message>
+    <message>
+        <source>Arguments, separated by spaces (OpenCode: acp)</source>
+        <translation>Argumentos, separados por espacios (OpenCode: acp)</translation>
+    </message>
+</context>
+<context>
     <name>ferny::FileBrowser</name>
     <message>
         <source>Up</source>
@@ -74,18 +205,6 @@
 <context>
     <name>ferny::FindBar</name>
     <message>
-        <source>Match &amp;case</source>
-        <translation>Distinguir &amp;mayúsculas</translation>
-    </message>
-    <message>
-        <source>&amp;Whole word</source>
-        <translation>Palabra &amp;completa</translation>
-    </message>
-    <message>
-        <source>Regular e&amp;xpression</source>
-        <translation>&amp;Expresión regular</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>Buscar</translation>
     </message>
@@ -94,12 +213,32 @@
         <translation>Reemplazar con</translation>
     </message>
     <message>
-        <source>&amp;Previous</source>
-        <translation>&amp;Anterior</translation>
+        <source>Match case</source>
+        <translation>Distinguir mayúsculas</translation>
     </message>
     <message>
-        <source>&amp;Next</source>
-        <translation>&amp;Siguiente</translation>
+        <source>Whole word</source>
+        <translation>Palabra completa</translation>
+    </message>
+    <message>
+        <source>Regular expression</source>
+        <translation>Expresión regular</translation>
+    </message>
+    <message>
+        <source>Previous match</source>
+        <translation>Coincidencia anterior</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Coincidencia siguiente</translation>
+    </message>
+    <message>
+        <source>Move to another corner</source>
+        <translation>Mover a otra esquina</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
     </message>
     <message>
         <source>Close</source>
@@ -113,12 +252,32 @@
         <source>Replace &amp;All</source>
         <translation>Reemplazar &amp;todo</translation>
     </message>
+    <message>
+        <source>Dock at the bottom</source>
+        <translation>Acoplar abajo</translation>
+    </message>
+    <message>
+        <source>Float over the editor</source>
+        <translation>Flotar sobre el editor</translation>
+    </message>
+    <message>
+        <source>Hide replace</source>
+        <translation>Ocultar reemplazo</translation>
+    </message>
+    <message>
+        <source>Show replace</source>
+        <translation>Mostrar reemplazo</translation>
+    </message>
 </context>
 <context>
     <name>ferny::MainWindow</name>
     <message>
         <source>Main Toolbar</source>
         <translation>Barra principal</translation>
+    </message>
+    <message>
+        <source>%1, modified</source>
+        <translation>%1, modificado</translation>
     </message>
     <message>
         <source>A programmer&apos;s editor based on the Geany project.&lt;br&gt;&lt;a href=&apos;https://www.geany.org/&apos;&gt;Geany&lt;/a&gt;&lt;br&gt;&lt;br&gt;Author: &lt;a href=&apos;https://www.FErArg.com/&apos;&gt;www.FErArg.com&lt;/a&gt;&lt;br&gt;Contact: &lt;a href=&apos;mailto:Info@FErArg.com&apos;&gt;Info@FErArg.com&lt;/a&gt;&lt;br&gt;&lt;br&gt;Toolbar icons by &lt;a href=&apos;https://lucide.dev/&apos;&gt;Lucide&lt;/a&gt; (ISC License).&lt;br&gt;&lt;br&gt;Licensed under the GNU General Public License, version 2 or later.</source>
@@ -145,16 +304,12 @@
         <translation>Texto</translation>
     </message>
     <message>
+        <source>The interface theme could not be applied.</source>
+        <translation>No se pudo aplicar el tema de la interfaz.</translation>
+    </message>
+    <message>
         <source>Sidebar</source>
         <translation>Panel lateral</translation>
-    </message>
-    <message>
-        <source>Documents</source>
-        <translation>Documentos</translation>
-    </message>
-    <message>
-        <source>Files</source>
-        <translation>Archivos</translation>
     </message>
     <message>
         <source>Symbols</source>
@@ -183,6 +338,10 @@
     <message>
         <source>&amp;Color Scheme</source>
         <translation>Esquema de &amp;colores</translation>
+    </message>
+    <message>
+        <source>Automatic (Follows the Theme)</source>
+        <translation>Automático (según el tema)</translation>
     </message>
     <message>
         <source>Set &amp;Filetype</source>
@@ -287,8 +446,47 @@
         <translation>Patrón no válido</translation>
     </message>
     <message>
+        <source>Top left</source>
+        <translation>Arriba a la izquierda</translation>
+    </message>
+    <message>
+        <source>Top right</source>
+        <translation>Arriba a la derecha</translation>
+    </message>
+    <message>
+        <source>Bottom left</source>
+        <translation>Abajo a la izquierda</translation>
+    </message>
+    <message>
+        <source>Bottom right</source>
+        <translation>Abajo a la derecha</translation>
+    </message>
+    <message>
+        <source>No results</source>
+        <translation>Sin resultados</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n result(s)</source>
+        <translation>
+            <numerusform>%n resultado</numerusform>
+            <numerusform>%n resultados</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Enter a pattern</source>
         <translation>Escriba un patrón</translation>
+    </message>
+    <message>
+        <source>Wrapped to the start</source>
+        <translation>Se ha vuelto al principio</translation>
+    </message>
+    <message>
+        <source>Wrapped to the end</source>
+        <translation>Se ha vuelto al final</translation>
     </message>
     <message numerus="yes">
         <source>%n replaced</source>
@@ -461,14 +659,6 @@
         <translation>No hay una posición siguiente.</translation>
     </message>
     <message>
-        <source>Type to filter</source>
-        <translation>Escriba para filtrar</translation>
-    </message>
-    <message>
-        <source>%1 (line %2)</source>
-        <translation>%1 (línea %2)</translation>
-    </message>
-    <message>
         <source>No symbols in this document.</source>
         <translation>No hay símbolos en este documento.</translation>
     </message>
@@ -483,10 +673,6 @@
     <message>
         <source>No completions.</source>
         <translation>No hay sugerencias.</translation>
-    </message>
-    <message>
-        <source>Command Palette</source>
-        <translation>Paleta de comandos</translation>
     </message>
     <message>
         <source>PDF files (*.pdf)</source>
@@ -533,6 +719,26 @@
         <translation>Git no tiene historial para este archivo.</translation>
     </message>
     <message>
+        <source>Close %1</source>
+        <translation>Cerrar %1</translation>
+    </message>
+    <message>
+        <source>Dismiss for this window</source>
+        <translation>Descartar en esta ventana</translation>
+    </message>
+    <message>
+        <source>Open Documents</source>
+        <translation>Documentos abiertos</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Carpeta</translation>
+    </message>
+    <message>
+        <source>Explorer</source>
+        <translation>Explorador</translation>
+    </message>
+    <message>
         <source>Blame of %1</source>
         <translation>Blame de %1</translation>
     </message>
@@ -541,12 +747,24 @@
         <translation>Vista previa de Markdown</translation>
     </message>
     <message>
+        <source>Agent</source>
+        <translation>Agente</translation>
+    </message>
+    <message>
         <source>The preview shows Markdown documents.</source>
         <translation>La vista previa muestra documentos Markdown.</translation>
     </message>
     <message>
         <source>This document is too large to preview.</source>
         <translation>Este documento es demasiado grande para la vista previa.</translation>
+    </message>
+    <message>
+        <source>Quick Open</source>
+        <translation>Apertura rápida</translation>
+    </message>
+    <message>
+        <source>Open documents, symbols, lines and commands</source>
+        <translation>Abrir documentos, símbolos, líneas y comandos</translation>
     </message>
     <message>
         <source>No usable spelling dictionary for %1.</source>
@@ -563,6 +781,18 @@
     <message>
         <source>This word cannot be added.</source>
         <translation>Esta palabra no se puede agregar.</translation>
+    </message>
+    <message>
+        <source>line %1</source>
+        <translation>línea %1</translation>
+    </message>
+    <message>
+        <source>Go to line %1</source>
+        <translation>Ir a la línea %1</translation>
+    </message>
+    <message>
+        <source>Documents; &gt; commands, @ symbols, : line</source>
+        <translation>Documentos; &gt; comandos, @ símbolos, : línea</translation>
     </message>
     <message numerus="yes">
         <source>%n occurrence(s) marked.</source>
@@ -664,6 +894,10 @@
         <translation>Usar el portapapeles</translation>
     </message>
     <message>
+        <source>Store private settings for this plugin</source>
+        <translation>Guardar ajustes privados de este plugin</translation>
+    </message>
+    <message>
         <source>New Plugin</source>
         <translation>Complemento nuevo</translation>
     </message>
@@ -740,8 +974,24 @@
         <translation>Modo seguro</translation>
     </message>
     <message>
-        <source>Disabled</source>
-        <translation>Desactivado</translation>
+        <source>Disabled — enable and restart</source>
+        <translation>Desactivado — actívalo y reinicia</translation>
+    </message>
+    <message>
+        <source>External</source>
+        <translation>Externo</translation>
+    </message>
+    <message>
+        <source>Excluded — review pending</source>
+        <translation>Excluido — revisión pendiente</translation>
+    </message>
+    <message>
+        <source>This plugin is disabled until provenance, licence, API and resource checks pass.</source>
+        <translation>Este plugin está desactivado hasta que superen las comprobaciones de procedencia, licencia, API y recursos.</translation>
+    </message>
+    <message>
+        <source>Plugins are disabled until you enable them. They run in a sandbox and use only the permissions ticked here. Changes apply when Ferny restarts.</source>
+        <translation>Los plugins están desactivados hasta que los actives. Se ejecutan en un entorno aislado y solo usan los permisos marcados aquí. Los cambios se aplican al reiniciar Ferny.</translation>
     </message>
     <message>
         <source>Bundled</source>
@@ -750,10 +1000,6 @@
     <message>
         <source>User</source>
         <translation>Usuario</translation>
-    </message>
-    <message>
-        <source>Plugins run in a sandbox and use only the permissions ticked here. Changes apply when Ferny restarts.</source>
-        <translation>Los complementos se ejecutan aislados y solo usan los permisos marcados aquí. Los cambios se aplican al reiniciar Ferny.</translation>
     </message>
     <message>
         <source>Ask Again Before First Use</source>
@@ -766,6 +1012,18 @@
     <message>
         <source>The plugin will ask again before running programs or reading outside the project.</source>
         <translation>El complemento volverá a preguntar antes de ejecutar programas o leer fuera del proyecto.</translation>
+    </message>
+    <message>
+        <source>Could not create the plugins folder.</source>
+        <translation>No se pudo crear la carpeta de plugins.</translation>
+    </message>
+    <message>
+        <source>Could not open the plugins folder.</source>
+        <translation>No se pudo abrir la carpeta de plugins.</translation>
+    </message>
+    <message>
+        <source>Plugins folder opened.</source>
+        <translation>Carpeta de plugins abierta.</translation>
     </message>
     <message>
         <source>Plugin changes apply when Ferny restarts.</source>
@@ -1078,6 +1336,18 @@ Qt %2 · Commit %3</translation>
         <source>The file could not be saved.</source>
         <translation>No se pudo guardar el archivo.</translation>
     </message>
+    <message>
+        <source>Trust this folder so the agent can work in it? Trusted folders may run build commands and tools.</source>
+        <translation>¿Confiar en esta carpeta para que el agente trabaje en ella? Las carpetas de confianza pueden ejecutar comandos de compilación y herramientas.</translation>
+    </message>
+    <message>
+        <source>Folder trusted. Start the agent again.</source>
+        <translation>Carpeta de confianza. Vuelve a iniciar el agente.</translation>
+    </message>
+    <message>
+        <source>Open a folder in the Files sidebar first.</source>
+        <translation>Abre primero una carpeta en la barra Archivos.</translation>
+    </message>
 </context>
 <context>
     <name>ferny::MessageWindow</name>
@@ -1129,10 +1399,6 @@ Qt %2 · Commit %3</translation>
         <translation>Seguridad</translation>
     </message>
     <message>
-        <source>Changing the interface language requires restarting Ferny.</source>
-        <translation>Cambiar el idioma de la interfaz requiere reiniciar Ferny.</translation>
-    </message>
-    <message>
         <source>&amp;Keyboard Shortcuts…</source>
         <translation>&amp;Atajos de teclado…</translation>
     </message>
@@ -1143,6 +1409,193 @@ Qt %2 · Commit %3</translation>
     <message>
         <source>Revoking a folder takes effect immediately, even if you cancel.</source>
         <translation>Revocar una carpeta surte efecto inmediato, aunque canceles.</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Apariencia</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Interfaz</translation>
+    </message>
+    <message>
+        <source>Spelling</source>
+        <translation>Ortografía</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Visualización</translation>
+    </message>
+    <message>
+        <source>Long Line</source>
+        <translation>Línea larga</translation>
+    </message>
+    <message>
+        <source>Indentation</source>
+        <translation>Sangría</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Escritura</translation>
+    </message>
+    <message>
+        <source>Scrolling</source>
+        <translation>Desplazamiento</translation>
+    </message>
+    <message>
+        <source>New Files</source>
+        <translation>Archivos nuevos</translation>
+    </message>
+    <message>
+        <source>Saving</source>
+        <translation>Al guardar</translation>
+    </message>
+    <message>
+        <source>Session and External Changes</source>
+        <translation>Sesión y cambios externos</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Otras</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Vista</translation>
+    </message>
+    <message>
+        <source>Theme, font and colours.</source>
+        <translation>Tema, tipo de letra y colores.</translation>
+    </message>
+    <message>
+        <source>What the editor shows and how it scrolls.</source>
+        <translation>Lo que muestra el editor y cómo se desplaza.</translation>
+    </message>
+    <message>
+        <source>Indentation and typing aids.</source>
+        <translation>Sangría y ayudas de escritura.</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Oscuro</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>Sistema</translation>
+    </message>
+    <message>
+        <source>Automatic (follows the theme)</source>
+        <translation>Automático (según el tema)</translation>
+    </message>
+    <message>
+        <source>D&amp;uplicate…</source>
+        <translation>D&amp;uplicar…</translation>
+    </message>
+    <message>
+        <source>&amp;Import…</source>
+        <translation>&amp;Importar…</translation>
+    </message>
+    <message>
+        <source>Duplicate Colour Scheme</source>
+        <translation>Duplicar esquema de colores</translation>
+    </message>
+    <message>
+        <source>The colour scheme could not be copied.</source>
+        <translation>No se pudo copiar el esquema de colores.</translation>
+    </message>
+    <message>
+        <source>Import Colour Scheme</source>
+        <translation>Importar esquema de colores</translation>
+    </message>
+    <message>
+        <source>Colour schemes (*.conf *.toml)</source>
+        <translation>Esquemas de colores (*.conf *.toml)</translation>
+    </message>
+    <message>
+        <source>The file is not a valid colour scheme.</source>
+        <translation>El archivo no es un esquema de colores válido.</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Teclado</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately.</source>
+        <translation>Los cambios se aplican al momento.</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Hecho</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desactivado</translation>
+    </message>
+    <message>
+        <source>Same as indentation</source>
+        <translation>Igual que la sangría</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Estilo</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>Tabulador</translation>
+    </message>
+    <message>
+        <source>First Last</source>
+        <translation>Nombre Apellido</translation>
+    </message>
+    <message>
+        <source>FL</source>
+        <translation>NA</translation>
+    </message>
+    <message>
+        <source>name@example.org</source>
+        <translation>nombre@ejemplo.org</translation>
+    </message>
+    <message>
+        <source>Language, spelling and keyboard.</source>
+        <translation>Idioma, ortografía y teclado.</translation>
+    </message>
+    <message>
+        <source>Encoding, saving and session.</source>
+        <translation>Codificación, guardado y sesión.</translation>
+    </message>
+    <message>
+        <source>Details inserted into new files created from templates.</source>
+        <translation>Datos que se insertan en los archivos nuevos creados desde plantillas.</translation>
+    </message>
+    <message>
+        <source>Folders where building, running and language servers are allowed.</source>
+        <translation>Carpetas en las que se permite compilar, ejecutar y usar servidores de lenguaje.</translation>
+    </message>
+</context>
+<context>
+    <name>ferny::QuickPicker</name>
+    <message>
+        <source>Quick Open</source>
+        <translation>Apertura rápida</translation>
     </message>
 </context>
 <context>
@@ -1201,6 +1654,13 @@ Qt %2 · Commit %3</translation>
     </message>
 </context>
 <context>
+    <name>ferny::ToastStack</name>
+    <message>
+        <source>Dismiss</source>
+        <translation>Descartar</translation>
+    </message>
+</context>
+<context>
     <name>ferny::commands</name>
     <message>
         <source>&amp;About Ferny</source>
@@ -1225,6 +1685,10 @@ Qt %2 · Commit %3</translation>
     <message>
         <source>&amp;Copy</source>
         <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>&amp;Dark Theme</source>
+        <translation>Tema osc&amp;uro</translation>
     </message>
     <message>
         <source>&amp;Document</source>
@@ -1271,6 +1735,10 @@ Qt %2 · Commit %3</translation>
         <translation>Atajos de &amp;teclado…</translation>
     </message>
     <message>
+        <source>&amp;Light Theme</source>
+        <translation>Tema cla&amp;ro</translation>
+    </message>
+    <message>
         <source>&amp;Lint</source>
         <translation>&amp;Analizar</translation>
     </message>
@@ -1313,6 +1781,10 @@ Qt %2 · Commit %3</translation>
     <message>
         <source>&amp;Project</source>
         <translation>&amp;Proyecto</translation>
+    </message>
+    <message>
+        <source>&amp;Quick Open…</source>
+        <translation>Apertura &amp;rápida…</translation>
     </message>
     <message>
         <source>&amp;Quit</source>
@@ -1459,6 +1931,14 @@ Qt %2 · Commit %3</translation>
         <translation>Vista previa de Mark&amp;down</translation>
     </message>
     <message>
+        <source>Save &amp;All</source>
+        <translation>Guardar &amp;todo</translation>
+    </message>
+    <message>
+        <source>Show Agent &amp;Panel</source>
+        <translation>Mostrar &amp;panel del agente</translation>
+    </message>
+    <message>
         <source>Move Line Dow&amp;n</source>
         <translation>Mover línea a&amp;bajo</translation>
     </message>
@@ -1539,6 +2019,10 @@ Qt %2 · Commit %3</translation>
         <translation>La vista dividida muestra el documento a&amp;ctual</translation>
     </message>
     <message>
+        <source>Theme from &amp;System</source>
+        <translation>&amp;Tema del sistema</translation>
+    </message>
+    <message>
         <source>Toggle &amp;Marker</source>
         <translation>Alternar &amp;marcador</translation>
     </message>
@@ -1614,6 +2098,10 @@ Qt %2 · Commit %3</translation>
         <translation>Nombre del desarrollador</translation>
     </message>
     <message>
+        <source>Diagnostics at the end of the line</source>
+        <translation>Diagnósticos al final de la línea</translation>
+    </message>
+    <message>
         <source>Email address</source>
         <translation>Correo electrónico</translation>
     </message>
@@ -1622,12 +2110,24 @@ Qt %2 · Commit %3</translation>
         <translation>Asegurar un salto de línea final al guardar</translation>
     </message>
     <message>
+        <source>Find bar position</source>
+        <translation>Posición de la barra de búsqueda</translation>
+    </message>
+    <message>
+        <source>Floating find bar corner</source>
+        <translation>Esquina de la barra de búsqueda flotante</translation>
+    </message>
+    <message>
         <source>Font</source>
         <translation>Tipo de letra</translation>
     </message>
     <message>
         <source>Font size</source>
         <translation>Tamaño de letra</translation>
+    </message>
+    <message>
+        <source>High contrast</source>
+        <translation>Alto contraste</translation>
     </message>
     <message>
         <source>Indent with tabs</source>
@@ -1647,15 +2147,15 @@ Qt %2 · Commit %3</translation>
     </message>
     <message>
         <source>Keep copies of the previous versions (5 per file)</source>
-        <translation>Conservar copias de las versiones anteriores (5 por archivo)</translation>
+        <translation>Conservar 5 versiones anteriores de cada archivo</translation>
     </message>
     <message>
         <source>Language (applied on restart)</source>
         <translation>Idioma (se aplica al reiniciar)</translation>
     </message>
     <message>
-        <source>Long line marker column (0 = off)</source>
-        <translation>Columna del marcador de línea larga (0 = desactivado)</translation>
+        <source>Long line marker column</source>
+        <translation>Columna del marcador de línea larga</translation>
     </message>
     <message>
         <source>Remove trailing whitespace on save</source>
@@ -1686,8 +2186,16 @@ Qt %2 · Commit %3</translation>
         <translation>Diccionario ortográfico (por ejemplo es_ES)</translation>
     </message>
     <message>
+        <source>Theme</source>
+        <translation>Tema</translation>
+    </message>
+    <message>
         <source>When a file changes on disk</source>
         <translation>Cuando un archivo cambia en el disco</translation>
+    </message>
+    <message>
+        <source>all</source>
+        <translation>todos</translation>
     </message>
     <message>
         <source>always</source>
@@ -1698,6 +2206,22 @@ Qt %2 · Commit %3</translation>
         <translation>preguntar</translation>
     </message>
     <message>
+        <source>blue</source>
+        <translation>azul</translation>
+    </message>
+    <message>
+        <source>bottom</source>
+        <translation>abajo</translation>
+    </message>
+    <message>
+        <source>bottom_left</source>
+        <translation>abajo a la izquierda</translation>
+    </message>
+    <message>
+        <source>bottom_right</source>
+        <translation>abajo a la derecha</translation>
+    </message>
+    <message>
         <source>cr</source>
         <translation>CR</translation>
     </message>
@@ -1706,16 +2230,40 @@ Qt %2 · Commit %3</translation>
         <translation>CRLF</translation>
     </message>
     <message>
+        <source>dark</source>
+        <translation>oscuro</translation>
+    </message>
+    <message>
         <source>en</source>
         <translation>English</translation>
+    </message>
+    <message>
+        <source>errors</source>
+        <translation>errores</translation>
     </message>
     <message>
         <source>es</source>
         <translation>Español</translation>
     </message>
     <message>
+        <source>fern</source>
+        <translation>helecho</translation>
+    </message>
+    <message>
+        <source>floating</source>
+        <translation>flotante sobre el editor</translation>
+    </message>
+    <message>
+        <source>graphite</source>
+        <translation>grafito</translation>
+    </message>
+    <message>
         <source>lf</source>
         <translation>LF</translation>
+    </message>
+    <message>
+        <source>light</source>
+        <translation>claro</translation>
     </message>
     <message>
         <source>native</source>
@@ -1726,8 +2274,28 @@ Qt %2 · Commit %3</translation>
         <translation>nunca volver a cargar</translation>
     </message>
     <message>
+        <source>orange</source>
+        <translation>naranja</translation>
+    </message>
+    <message>
         <source>system</source>
         <translation>idioma del sistema</translation>
+    </message>
+    <message>
+        <source>teal</source>
+        <translation>verde azulado</translation>
+    </message>
+    <message>
+        <source>top_left</source>
+        <translation>arriba a la izquierda</translation>
+    </message>
+    <message>
+        <source>top_right</source>
+        <translation>arriba a la derecha</translation>
+    </message>
+    <message>
+        <source>violet</source>
+        <translation>violeta</translation>
     </message>
     <message>
         <source>Spell Checking</source>
@@ -1743,7 +2311,7 @@ Qt %2 · Commit %3</translation>
     </message>
     <message>
         <source>Indentation guides</source>
-        <translation>Guías de indentación</translation>
+        <translation>Guías de sangría</translation>
     </message>
     <message>
         <source>Show line endings</source>
@@ -1762,12 +2330,20 @@ Qt %2 · Commit %3</translation>
         <translation>Permitir desplazarse más allá de la última línea</translation>
     </message>
     <message>
+        <source>Accent colour</source>
+        <translation>Color de acento</translation>
+    </message>
+    <message>
         <source>Lines kept visible around the cursor</source>
         <translation>Líneas visibles alrededor del cursor</translation>
     </message>
     <message>
         <source>Long line marker style</source>
         <translation>Estilo del marcador de línea larga</translation>
+    </message>
+    <message>
+        <source>Unified title bar (macOS, applied on restart)</source>
+        <translation>Barra de título unificada (macOS, al reiniciar)</translation>
     </message>
     <message>
         <source>Virtual space</source>
@@ -1807,19 +2383,19 @@ Qt %2 · Commit %3</translation>
     </message>
     <message>
         <source>Auto-indent</source>
-        <translation>Indentación automática</translation>
+        <translation>Sangría automática</translation>
     </message>
     <message>
         <source>Detect indentation from the file</source>
-        <translation>Detectar la indentación del archivo</translation>
+        <translation>Detectar la sangría del archivo</translation>
     </message>
     <message>
         <source>Tab key indents selected lines</source>
-        <translation>La tecla Tab indenta las líneas seleccionadas</translation>
+        <translation>La tecla Tab sangra las líneas seleccionadas</translation>
     </message>
     <message>
         <source>Backspace unindents</source>
-        <translation>Retroceso desindenta</translation>
+        <translation>Retroceso quita la sangría</translation>
     </message>
     <message>
         <source>Smart Home key</source>
@@ -1830,8 +2406,8 @@ Qt %2 · Commit %3</translation>
         <translation>Quitar espacios al final al pulsar Intro</translation>
     </message>
     <message>
-        <source>Tab width (0 = indentation width)</source>
-        <translation>Anchura del tabulador (0 = anchura de indentación)</translation>
+        <source>Tab width</source>
+        <translation>Ancho del tabulador</translation>
     </message>
     <message>
         <source>Auto-close quotes</source>

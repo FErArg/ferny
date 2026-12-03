@@ -525,25 +525,8 @@ fn import_schemes(dir: &Path, plan: &mut ImportPlan) {
             ));
             continue;
         };
-        let conf = KeyFile::parse(&text);
-        let id = to_id(stem);
-        let entries = |group: &str| conf.group(group).map(|g| g.2.clone()).unwrap_or_default();
-        let info = entries("theme_info");
-        let field = |key: &str| info.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
-        let scheme = ferny_syntax::ColorScheme {
-            id: id.clone(),
-            name: field("name").unwrap_or_else(|| stem.to_owned()),
-            description: field("description").unwrap_or_default(),
-            author: field("author").unwrap_or_default(),
-            license: "imported from the user's Geany configuration".to_owned(),
-            colors: entries("named_colors")
-                .into_iter()
-                .collect::<BTreeMap<_, _>>(),
-            styles: entries("named_styles")
-                .into_iter()
-                .map(|(name, value)| ferny_syntax::NamedStyleEntry { name, value })
-                .collect(),
-        };
+        let scheme = scheme_from_conf(stem, &text);
+        let id = scheme.id.clone();
         if !valid_id(&id) {
             plan.not_imported
                 .push(format!("colorschemes/{file_name} (invalid name)"));
@@ -553,6 +536,29 @@ fn import_schemes(dir: &Path, plan: &mut ImportPlan) {
             plan.files
                 .push((PathBuf::from(format!("colorschemes/{id}.toml")), text));
         }
+    }
+}
+
+/// A Geany colour scheme (`<stem>.conf` text) as a Ferny scheme. The id
+/// comes from `stem` and may still be invalid: callers check it.
+pub fn scheme_from_conf(stem: &str, text: &str) -> ferny_syntax::ColorScheme {
+    let conf = KeyFile::parse(text);
+    let entries = |group: &str| conf.group(group).map(|g| g.2.clone()).unwrap_or_default();
+    let info = entries("theme_info");
+    let field = |key: &str| info.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+    ferny_syntax::ColorScheme {
+        id: to_id(stem),
+        name: field("name").unwrap_or_else(|| stem.to_owned()),
+        description: field("description").unwrap_or_default(),
+        author: field("author").unwrap_or_default(),
+        license: "imported from the user's Geany configuration".to_owned(),
+        colors: entries("named_colors")
+            .into_iter()
+            .collect::<BTreeMap<_, _>>(),
+        styles: entries("named_styles")
+            .into_iter()
+            .map(|(name, value)| ferny_syntax::NamedStyleEntry { name, value })
+            .collect(),
     }
 }
 

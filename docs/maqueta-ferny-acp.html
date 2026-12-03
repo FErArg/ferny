@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta Ferny - Cliente ACP</title>
+<style>
+  body { margin: 0; background: #111316; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .win { width: 1280px; height: 800px; margin: 24px auto; box-sizing: border-box; display: flex; flex-direction: column; background: #1e2127; color: #d7dae0; font-size: 13px; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .muted { color: #9aa0a9; }
+  .dim { color: #7d838d; }
+  .title { height: 36px; display: flex; align-items: center; gap: 20px; padding: 0 14px; background: #181a1f; border-bottom: 1px solid #2c2f36; }
+  .badge { padding: 3px 10px; border-radius: 999px; background: #23412e; color: #8fe3a8; font-size: 12px; }
+  .row { flex: 1; min-height: 0; display: flex; }
+  .files { width: 220px; box-sizing: border-box; padding: 12px; background: #21242a; border-right: 1px solid #2c2f36; }
+  .files div { padding: 4px 6px; color: #9aa0a9; }
+  .label { font-size: 11px; letter-spacing: .06em; color: #7d838d; margin: 14px 0 8px; }
+  .agent { padding: 8px; border-radius: 6px; margin-top: 6px; color: #9aa0a9; }
+  .agent.on { background: #2a2e36; color: #fff; }
+  .editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tabs { display: flex; height: 34px; background: #181a1f; border-bottom: 1px solid #2c2f36; }
+  .tab { padding: 0 14px; display: flex; align-items: center; color: #7d838d; }
+  .tab.active { background: #1e2127; color: #fff; border-top: 2px solid #6ea8fe; }
+  .code { flex: 1; padding: 14px 0; font-family: ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.7; background: #1e2127; }
+  .ln { display: flex; }
+  .ln span.n { width: 48px; text-align: right; padding-right: 14px; color: #55595f; flex: none; }
+  .add { background: #2b3a4f; }
+  .del { background: #3a2b33; }
+  .kw { color: #c792ea; } .fn { color: #82aaff; } .str { color: #c3e88d; } .op { color: #f78c6c; }
+  .status { height: 26px; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: #181a1f; border-top: 1px solid #2c2f36; color: #7d838d; font-size: 12px; }
+  .panel { width: 360px; box-sizing: border-box; display: flex; flex-direction: column; background: #21242a; border-left: 1px solid #2c2f36; }
+  .phead { padding: 12px 14px; border-bottom: 1px solid #2c2f36; }
+  .pbody { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .msg-user { align-self: flex-end; max-width: 85%; padding: 9px 11px; border-radius: 10px; background: #2c3440; color: #fff; }
+  .msg-agent { max-width: 92%; padding: 9px 11px; border-radius: 10px; background: #262a31; line-height: 1.5; }
+  .code-ref { color: #82aaff; }
+  .perm { border: 1px solid #6b5a2a; background: #2e2a1c; border-radius: 10px; padding: 12px; }
+  .perm .t { font-weight: 600; color: #f5d68a; }
+  .btns { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { padding: 6px 12px; border-radius: 6px; background: #3a3f48; color: #fff; }
+  .btn.primary { background: #3b82f6; font-weight: 600; }
+  .btn.danger { color: #f1a5a5; background: transparent; }
+  .input { padding: 10px 12px; border-radius: 8px; background: #181a1f; border: 1px solid #2c2f36; color: #7d838d; }
+  .notes { position: fixed; left: 24px; bottom: 16px; color: #7d838d; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div class="win">
+  <div class="title">
+    <span style="font-weight:600;color:#fff">Ferny</span>
+    <span class="muted">Archivo</span><span class="muted">Editar</span><span class="muted">Ver</span><span class="muted">Proyecto</span><span class="muted">Herramientas</span>
+    <span style="flex:1"></span>
+    <span class="badge">Workspace confiable</span>
+  </div>
+
+  <div class="row">
+    <!-- Proyecto y agentes -->
+    <div class="files">
+      <div class="label">PROYECTO: ferny</div>
+      <div>▾ crates</div>
+      <div style="padding-left:18px">▾ ferny-lsp</div>
+      <div style="padding-left:30px">client.rs</div>
+      <div style="padding-left:18px">▾ ferny-plugin</div>
+      <div style="padding-left:30px">manifest.rs</div>
+      <div>▾ docs</div>
+      <div style="padding-left:18px">DESIGN.md</div>
+      <div class="label">AGENTES</div>
+      <div class="agent on">Claude Code <span style="color:#8fe3a8">● activo</span></div>
+      <div class="agent">Codex CLI <span class="dim">○ inactivo</span></div>
+      <div class="agent">+ Añadir agente…</div>
+    </div>
+
+    <!-- Editor -->
+    <div class="editor">
+      <div class="tabs">
+        <div class="tab active">client.rs</div>
+        <div class="tab">manifest.rs</div>
+      </div>
+      <div class="code">
+        <div class="ln"><span class="n">41</span><span><span class="kw">pub fn</span> <span class="fn">send_request</span>(&amp;mut self, msg: Frame) -&gt; Result&lt;()&gt; {</span></div>
+        <div class="ln"><span class="n">42</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">let</span> bytes = frame::encode(&amp;msg)?;</span></div>
+        <div class="ln del"><span class="n">43</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="op">- self.stdin.write_all(&amp;bytes)?;</span></span></div>
+        <div class="ln add"><span class="n">44</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="str">+ self.stdin.write_all(&amp;bytes)?; // límite de tamaño ya validado</span></span></div>
+        <div class="ln"><span class="n">45</span><span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">Ok</span>(())</span></div>
+        <div class="ln"><span class="n">46</span><span>}</span></div>
+      </div>
+      <div class="status">
+        <span>Rust</span><span>UTF-8</span><span>LF</span><span>Ln 43, Col 12</span><span style="flex:1"></span><span>Sin cambios sin guardar</span>
+      </div>
+    </div>
+
+    <!-- Panel del agente -->
+    <div class="panel">
+      <div class="phead">
+        <div style="font-weight:600;color:#fff">Agente: Claude Code</div>
+        <div class="dim" style="margin-top:4px;font-size:12px">Subproceso · JSON-RPC por stdio · sin red desde Ferny</div>
+      </div>
+
+      <div class="pbody">
+        <div class="msg-user">Revisa si send_request respeta el límite de tamaño de mensaje.</div>
+        <div class="msg-agent">He leído <span class="code-ref">client.rs</span> y <span class="code-ref">frame.rs</span>. El límite se valida en <span class="code-ref">frame::encode</span>, pero el resultado no se comprueba antes de escribir. Propongo una comprobación explícita.</div>
+
+        <div class="perm">
+          <div class="t">El agente pide permiso para editar</div>
+          <div style="margin-top:6px;font-family:ui-monospace,Menlo,monospace;font-size:12px">crates/ferny-lsp/src/client.rs</div>
+          <div class="muted" style="margin-top:4px;font-size:12px">1 línea cambiada · Se aplicará en el búfer, no en disco</div>
+          <div class="btns">
+            <span class="btn primary">Ver diferencias</span>
+            <span class="btn">Permitir una vez</span>
+            <span class="btn danger">Rechazar</span>
+          </div>
+        </div>
+
+        <div class="dim" style="font-size:12px">Herramientas usadas: leer archivo (2) · buscar (1) · proponer edición (1)</div>
+      </div>
+
+      <div style="padding:12px;border-top:1px solid #2c2f36">
+        <div class="input">Pregunta al agente sobre el proyecto…</div>
+        <div style="margin-top:8px;display:flex;justify-content:space-between;font-size:12px;color:#7d838d">
+          <span>Contexto: archivo activo + selección</span>
+          <span class="muted">Detener</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status">
+    <span>LSP: ferny-lsp ● conectado</span><span>Git: master</span><span style="flex:1"></span><span>Agente: sin red propia</span>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,3 @@
+# Synthetic T25 fixture: a valid partial override (accent only).
+[colors]
+accent = "#123456"

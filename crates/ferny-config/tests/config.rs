@@ -67,13 +67,37 @@ fn invalid_values_are_ignored() {
     let settings = Settings::load(None, Some(&user));
     assert_eq!(settings.int("editor.indent_width"), 4);
     assert_eq!(settings.int("editor.font_size"), 12);
-    assert_eq!(settings.text("editor.color_scheme"), "default");
+    assert_eq!(settings.text("editor.color_scheme"), "auto");
     assert!(
         !settings.bool("editor.auto_close"),
         "valid keys still apply"
     );
     assert_eq!(settings.text("files.default_eol"), "native");
     assert_eq!(settings.warnings().len(), 5);
+}
+
+#[test]
+fn find_bar_position_falls_back_to_bottom() {
+    let dir = TempDir::new("find-bar");
+    let user = dir.write("user.toml", "[ui]\nfind_bar_position = \"sideways\"\n");
+    let settings = Settings::load(None, Some(&user));
+    assert_eq!(settings.text("ui.find_bar_position"), "bottom");
+    assert_eq!(settings.warnings().len(), 1);
+    let user = dir.write("user2.toml", "[ui]\nfind_bar_position = \"floating\"\n");
+    let settings = Settings::load(None, Some(&user));
+    assert_eq!(settings.text("ui.find_bar_position"), "floating");
+}
+
+#[test]
+fn find_bar_corner_falls_back_to_top_right() {
+    let dir = TempDir::new("find-bar-corner");
+    let user = dir.write("user.toml", "[ui]\nfind_bar_corner = \"middle\"\n");
+    let settings = Settings::load(None, Some(&user));
+    assert_eq!(settings.text("ui.find_bar_corner"), "top_right");
+    assert_eq!(settings.warnings().len(), 1);
+    let user = dir.write("user2.toml", "[ui]\nfind_bar_corner = \"bottom_left\"\n");
+    let settings = Settings::load(None, Some(&user));
+    assert_eq!(settings.text("ui.find_bar_corner"), "bottom_left");
 }
 
 #[test]

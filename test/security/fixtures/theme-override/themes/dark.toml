@@ -1,0 +1,5 @@
+# Synthetic T25 fixture: an invalid override; the whole file is ignored and
+# the built-in dark theme is used.
+[colors]
+accent = "url(file:///synthetic/not-a-colour)"
+window = "#000000"

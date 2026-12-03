@@ -10,7 +10,7 @@ It is designed to stay quiet by default: opening a file never runs code,
 project tools need you to trust the folder first, and nothing is sent over
 the network.
 
-> **Status:** v0.6.17, a phase 4 maintenance release. The next milestone is
+> **Status:** v0.6.55, a phase 4 maintenance release. The next milestone is
 > the 1.0 release candidate (H4.4). See [Project status](#project-status).
 
 ## Contents
@@ -137,10 +137,27 @@ version 0 until Ferny 1.0 freezes it.
 
 ### Interface and localisation
 
+- Light (default) and dark interface themes, or following the system,
+  with editor colour schemes that match them (v0.6.51); six accent
+  colours, a high-contrast option, and colour overrides in
+  `<config>/themes/light.toml` / `dark.toml` (v0.6.52).
 - English and Spanish interface. Follows the system language, or set
   `ui.language`.
-- Preferences organised in categories (General, Editor, Files, Templates,
-  Security), with every setting in one place.
+- Preferences organised in categories (General, Appearance, View, Editor,
+  Files, Templates, Security), grouped by task in cards, with every
+  setting in one place; changes apply immediately. Colour schemes can be
+  duplicated (and edited as files) or imported from Geany.
+- Sidebar Explorer with folding "Open Documents" and "Folder" sections,
+  slim panel headers, a dot on tabs with unsaved changes and a trust chip
+  in the status bar that is always shown (v0.6.53).
+- Quick Open (Ctrl+Shift+K): open documents, `>` commands, `@` symbols,
+  `:` line, in one popup that also serves the Command Palette and Go to
+  Symbol; a breadcrumb above the editor (folder › file › symbol); toasts
+  for errors and finished builds; language-server errors shown at the end
+  of their line (`editor.inline_diagnostics`) (v0.6.54).
+- On macOS the title bar takes the theme's colour and joins the toolbar,
+  which has a centred Quick Open field (`ui.unified_title_bar`, applied on
+  restart) (v0.6.55).
 - Fixed main toolbar for the most common commands.
 
 ## Installation
@@ -304,7 +321,7 @@ cannot run on your machine are reported as not verified, not as passing.
 
 ## Project status
 
-- **Current version:** v0.6.17 (phase 4 maintenance release).
+- **Current version:** v0.6.55 (phase 4 maintenance release).
 - **Done:** the editor and file handling (phase 1), symbols, build and projects
   (phase 2), the LSP client and Lua plugin host (phase 3), and printing, export,
   split view, Markdown preview, spell check and Git integration (phase 4).

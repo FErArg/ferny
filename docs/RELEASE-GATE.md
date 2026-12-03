@@ -120,7 +120,7 @@ checking the private endpoint directory's permissions; both paths assert mode
   so the three machines build the same thing.
 - Dependencies are fetched only from crates.io and the pinned
   `third_party/` sources; `cargo deny` enforces it.
-- The the maintainer's Git server Git server is the source of truth: SSH keys only, no shared
+- The maintainer's Git server is the source of truth: SSH keys only, no shared
   accounts. [TO COMPLETE: who has push access.]
 
 ## Release gate

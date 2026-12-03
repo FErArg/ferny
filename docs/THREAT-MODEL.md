@@ -96,6 +96,30 @@ flowchart LR
 
 Priority: **H** high, **M** medium, **L** low (impact × likelihood).
 
+### ACP agent client (F1–F5, v0.6.22–v0.6.36)
+
+An external AI agent runs as a separate program started by Ferny and talks
+JSON lines over its standard input and output. The model API is called by
+the agent, not by Ferny, which makes no network call and holds no keys. The
+boundary is the agent process: its messages are untrusted input (T23, T24),
+its file requests are confined to the workspace (T21), and its writes need an
+approval (T20). The analysis is recorded in a dated security review.
+
+### Interface themes and colour schemes (v0.6.51–v0.6.52)
+
+Themes are colour tokens compiled in; the UI fills one shipped style sheet
+template with them, so no user or project file can supply QSS. Since
+v0.6.52 the user may override tokens in the configuration folder and
+duplicate or import colour schemes from Preferences (T25). Plugins have no
+API to change the theme, so nothing a project or plugin ships can restyle
+the trust indicators. Review: a dated security review.
+Since v0.6.53 the status bar shows the trust state as a chip that is never
+hidden, and the restricted banner can only be dismissed for the current
+window (ct `ui_trust_chip_restricted`, `ui_trust_chip_trusted`). Since
+v0.6.54 diagnostics also appear at the end of their line as one neutralised
+line of at most 200 characters (T7), and only Ferny raises toasts (never
+plugins). Review: a dated security review.
+
 ### H5.1 toolbar scope
 
 The fixed main toolbar adds no settings or trust boundary: its nine action IDs
@@ -104,6 +128,7 @@ activation follows the same `invokeCommand` path as menu actions. Build and
 Execute remain guarded by the core's existing workspace-trust checks. No
 project-supplied toolbar entries or command strings are read. File drag-and-drop
 is unchanged; its local-file open behavior was fixed in v0.5.2.
+The analysis is recorded in a dated security review.
 
 The v0.5.3 icon update vendors a bounded set of static Lucide SVG resources;
 they are embedded at build time and introduce no runtime network or file reads.
@@ -127,10 +152,18 @@ project content or configuration.
 | T11 | T/E | Malicious Geany config during import (path traversal in templates, oversized values, command strings) | M | Importer is a pure parser: no execution, paths confined to Ferny config dir, size limits, imported build commands marked untrusted until reviewed | Importer fuzzing + traversal tests |
 | T12 | T/E | Tampered grammar download (native code) or update | H | Grammars compiled in; no automatic updates (R4). Any future download: HTTPS + pinned minisign key + checksum, fail closed | Signature verification tests |
 | T13 | T | Modelines / `.editorconfig` change behaviour unexpectedly | L | Only a documented allowlist of keys (indent, EOL, charset, filetype); never commands | Unit tests |
-| T14 | E/T | Supply-chain compromise (crate, Qt, Scintilla, grammar, build tool) | H | `Cargo.lock` committed; `cargo deny` (licences, advisories, sources = crates.io only, bans); `cargo audit`; vendored C/C++ pinned, cross-checked against a second official source and verified file by file against SHA-256 manifests; pinned Rust toolchain; SBOM per release (`tools/ferny-sbom`, CycloneDX, H4.3) | Validation script (see `docs/RELEASE-GATE.md`); SBOM since H4.3 (`sbom_lists_crates_vendored_code_and_qt`) |
+| T14 | E/T | Supply-chain compromise (crate, Qt, Scintilla, grammar, build tool) | H | `Cargo.lock` committed; `cargo deny` (licences, advisories, sources = crates.io only, bans); `cargo audit` (one exception: RUSTSEC-2026-0543, `chrono` locked but never compiled, guarded by the gate step `chrono not compiled`, review by 2027-03-01); vendored C/C++ pinned, cross-checked against a second official source and verified file by file against SHA-256 manifests; pinned Rust toolchain; SBOM per release (`tools/ferny-sbom`, CycloneDX, H4.3) | Validation script (see `docs/RELEASE-GATE.md`); SBOM since H4.3 (`sbom_lists_crates_vendored_code_and_qt`) |
 | T15 | S/T | Fake or tampered Ferny binaries | H | minisign-signed checksums + SBOM for every artefact, published with the public key on the maintainer's Git server (R4); builds only from clean checkouts of signed tags on the maintainer's machines; Developer ID signing and notarisation supported by the packaging script (H4.3) once the maintainer has the certificate; Authenticode later | Release gate checklist |
 | T16 | I | LSP server receives files outside the workspace or secrets files | L | Only documents of the trusted workspace are sent; `.env`-like files excluded by default from LSP sync | Unit tests |
 | T17 | R | Unclear which plugin or command did something | L | Local, non-sensitive activity log: plugin id, permission used, spawned program (no arguments with content) | Review |
+| T18 | S/E | Agent program replaced, or started from an untrusted path or an untrusted folder | H | Agents only from the user's `agents.toml` (never project files); launch gate: enabled, workspace trusted (`TrustStore`), absolute path, regular executable; argument vector, no shell, no extra environment (`ferny-agent::launch`, `transport`) | `launch` tests (disabled, untrusted, relative, missing, directory, executable); `transport` spawn tests |
+| T19 | T/E | Project configuration of the agent grants writes or shell without a prompt (e.g. `opencode.json` permissions in the workspace) | H | Agents are never configured from the project; a trusted workspace is required before any start; the panel states that the agent applies its own permission rules (residual, below) | Launch gate tests; documented in the ACP threat model; residual risk recorded in section 7 |
+| T20 | T/E | Agent writes a file without the user's approval, or the user is asked about the wrong file | H | Permission answers are `allow_once` or `reject_once` only; "always" is never offered or chosen; a second request while one is shown is refused; the answer is bound to the request id; the change is reconciled afterwards (reload, conflict, or a warning badge for changes without approval) | `permission` tests (never `always`, cancelled without match); `review` decision table; `watch` tests (unexpected change reported once); `connection` end-to-end test |
+| T21 | I/T | Agent reads files outside the workspace (`../`, symbolic links, absolute paths elsewhere) or writes outside it | H | Requests must be absolute, without `..`, without symbolic links on the way, and inside the session root; reads are limited to regular UTF-8 files of 2 MiB; writes are refused (Ferny announces no write capability and refuses `fs/write_text_file`) | `confine` tests (relative, `..`, outside, symbolic link, missing); `read` tests (window, range, outside, oversized, binary); `dispatch` refusal test |
+| T22 | I | Content sent to a model provider beyond what the user chose | M | Ferny sends only the files the user attached and the text the user typed; attachments are visible, removable and cleared after sending; Ferny makes no network call and never reads model keys | `context` tests (explicit items only, bounded set and selections); panel shows the count; no network code in `ferny-agent` or `ferny-bridge` agent module |
+| T23 | D | Agent floods or stalls Ferny (huge lines, endless messages, no answer, many requests) | M | Line limit 1 MiB (R5) with the session closed when exceeded; 60 s request timeout; at most 64 unrelated messages per request; one pending permission; event queue bounded to 256; transcript bounded to 2000 lines; reply chunks bounded to 16 KiB; diff preview bounded to 8 KiB | `transport` limit tests; `session` timeout and ignored-message tests; `controller` queue test; `dispatch` chunk-bound test |
+| T24 | T/S | Model or agent text is taken as a command or rendered as markup | M | Agent text and diffs are shown as plain text only; file names and text are never interpreted by Ferny; only protocol messages change state (the reply text is not an instruction) | Panel uses plain-text widgets and labels; `dispatch` maps only protocol methods; attachments carry the label "data, not instructions" |
+| T25 | T/S/D | Malicious or malformed theme override or colour scheme file (user config) restyles security UI, loads resources, escapes the folder or stalls Ferny | M | Overrides only from `<config>/themes/<variant>.toml` (never the project, `.editorconfig`, modelines or plugins); ≤ 64 KiB regular file; a `[colors]` table of known tokens with `#RRGGBB` values only, anything else rejects the whole file and the built-in theme is used; no user QSS (one shipped template); scheme ids `[a-z0-9_]{1,64}`, files written only as `<config>/colorschemes/<id>.toml`, atomically, after the user-scheme validator; errors logged by kind, never by value | `src/theme.rs`: `theme_file_override_merges_known_tokens_t25`, `theme_file_invalid_override_falls_back_t25`; `tests/theme.rs`: `theme_file_is_read_bounded_from_the_config_dir_t25`, `duplicate_writes_a_loadable_copy_t25`, `theme_file_import_validates_before_writing_t25`; ct: `ui_theme_override` |
 
 ## 6. Security acceptance criteria (per phase)
 
@@ -147,6 +180,15 @@ project content or configuration.
 
 ## 7. Residual risk and unverified controls
 
+- T19, T20 (ACP agent): an agent that applies its own `allow` rules writes and
+  runs commands without asking; Ferny can only approve or refuse the requests
+  it receives, and reports changes it did not approve. Not verified with a real
+  model; the tests use a simulated model and a fixture agent. Not verified: the
+  agent's network traffic, how the agent stores keys, and whether "always"
+  rules are scoped per project in each agent. Decided by the maintainer: the
+  agent is a user-installed external tool; its licence and terms are its own.
+- T22 (ACP agent): the conversation and any attached file go to the provider the
+  agent uses. Ferny cannot restrict that; the panel shows what is attached.
 - T6, T13 (H4.2f, editing preferences): indentation detection reads at most
   500 lines, never executes or follows anything, and changes only the width and
   style of the document being opened. It runs after `.editorconfig` and project
@@ -317,7 +359,10 @@ project content or configuration.
   with size limits (Scintilla's regex engine is never used); find in
   files runs in a cancellable background thread, does not follow
   symlinks, reads only regular files, skips files over 32 MiB and binary
-  files and stops at 10,000 results; fuzz target `search`.
+  files and stops at 10,000 results; fuzz target `search`. The find bar's
+  live search (v0.6.47) runs after a 150 ms debounce, is off for documents
+  over 4 MiB (checked before copying the text) and marks at most 10,000
+  matches; its labels render plain text only.
 - T13 (H1.3c): `.editorconfig` limited to seven allowlisted keys with
   validated values, files read with 64 KiB and 64-directory limits, globs
   compiled for the linear-time regex engine; modelines only select a

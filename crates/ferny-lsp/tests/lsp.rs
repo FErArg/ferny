@@ -409,3 +409,19 @@ fn symbols_are_parsed_flattened_and_bounded() {
     assert_eq!(symbol_kind_name(12), Some("function"));
     assert_eq!(symbol_kind_name(13), None);
 }
+
+#[test]
+fn inline_diagnostics_are_one_bounded_plain_line_t7() {
+    use ferny_lsp::{MAX_INLINE_CHARS, inline_message};
+    assert_eq!(
+        inline_message("expected `;`\n  found `}`"),
+        "expected `;` found `}`"
+    );
+    // Escape sequences go; bidi controls are escaped, never kept as is.
+    let hostile = inline_message("\u{1b}[31mred\u{1b}[0m \u{202e}evil");
+    assert!(!hostile.contains('\u{1b}') && !hostile.contains('\u{202e}'));
+    assert!(hostile.starts_with("red "));
+    let long = inline_message(&"x".repeat(5000));
+    assert_eq!(long.chars().count(), MAX_INLINE_CHARS);
+    assert!(long.ends_with('…'));
+}

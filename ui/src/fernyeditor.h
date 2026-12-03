@@ -36,8 +36,8 @@ struct Highlighting {
     QList<QPair<QByteArray, QByteArray>> properties;
     StyleLook defaults;
     QList<StyleLook> styles;
-    std::optional<StyleLook> caret, selection, currentLine, lineNumbers, braceGood, braceBad,
-        indentGuide, whiteSpace;
+    std::optional<StyleLook> caret, selection, currentLine, lineNumbers, foldMargin, braceGood,
+        braceBad, indentGuide, whiteSpace;
 };
 
 enum class VirtualSpace { Off, Rectangular, Always };

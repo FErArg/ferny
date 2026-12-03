@@ -295,7 +295,7 @@ impl Registry {
 /// The commands and menus built into Ferny (milestones H0.5, H1.1, H1.2, H1.3b, H1.4).
 pub fn builtin_registry() -> Registry {
     let mut registry = Registry::new();
-    let commands: [(&str, &str, &[&str]); 85] = [
+    let commands: [(&str, &str, &[&str]); 90] = [
         ("file.new", "&New", &["Ctrl+N"]),
         ("file.open", "&Open…", &["Ctrl+O"]),
         ("file.new_from_template", "New from &Template…", &[]),
@@ -379,6 +379,7 @@ pub fn builtin_registry() -> Registry {
             "Command &Palette…",
             &["Ctrl+Shift+P"],
         ),
+        ("app.quick_open", "&Quick Open…", &["Ctrl+Shift+K"]),
         ("view.next_tab", "&Next Tab", &["Ctrl+PgDown"]),
         ("view.previous_tab", "&Previous Tab", &["Ctrl+PgUp"]),
         ("view.show_invisible", "Show &Invisible Characters", &[]),
@@ -388,9 +389,13 @@ pub fn builtin_registry() -> Registry {
         ("view.zoom_in", "Zoom &In", &[]),
         ("view.zoom_out", "Zoom &Out", &[]),
         ("view.zoom_reset", "&Normal Size", &[]),
+        ("view.theme_light", "&Light Theme", &[]),
+        ("view.theme_dark", "&Dark Theme", &[]),
+        ("view.theme_system", "Theme from &System", &[]),
         ("view.sidebar", "Show &Sidebar", &[]),
         ("view.message_window", "Show &Message Window", &[]),
         ("view.markdown_preview", "Mark&down Preview", &[]),
+        ("view.agent_panel", "Show Agent &Panel", &[]),
         ("view.spell_check", "Check &Spelling", &[]),
         ("view.split_side", "Split Side by &Side", &[]),
         ("view.split_stacked", "Split Top and &Bottom", &[]),
@@ -524,6 +529,7 @@ pub fn builtin_registry() -> Registry {
             "view",
             "&View",
             &[
+                Some("app.quick_open"),
                 Some("app.command_palette"),
                 None,
                 Some("view.navigate_back"),
@@ -541,9 +547,14 @@ pub fn builtin_registry() -> Registry {
                 Some("view.zoom_out"),
                 Some("view.zoom_reset"),
                 None,
+                Some("view.theme_light"),
+                Some("view.theme_dark"),
+                Some("view.theme_system"),
+                None,
                 Some("view.sidebar"),
                 Some("view.message_window"),
                 Some("view.markdown_preview"),
+                Some("view.agent_panel"),
                 Some("view.spell_check"),
                 None,
                 Some("view.split_side"),

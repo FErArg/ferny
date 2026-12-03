@@ -10,20 +10,20 @@ version updates this file in the same commit. Checked 2026-10-15
 
 | Tool | Pinned version | Where it is pinned | Platforms |
 |---|---|---|---|
-| Rust | 1.99.0 (rustfmt, clippy) | `rust-toolchain.toml`, `rust-version` in `Cargo.toml` | all (installed with rustup) |
+| Rust | 1.99.1 (rustfmt, clippy) | `rust-toolchain.toml`, `rust-version` in `Cargo.toml` | all (installed with rustup) |
 | Edition | 2024, resolver 3 | `Cargo.toml` | all |
 | CMake | ≥ 3.28 | `CMakeLists.txt` (`cmake_minimum_required`) | all |
 | C++ | C++17 | `CMakeLists.txt` | Apple Clang, GCC/Clang, MSVC 2022 |
 | ccache | 4.14.2 (optional, build time only) | Homebrew `ccache`; `scripts/package-macos.sh` uses it when installed | macOS (Homebrew); GPL-3.0-or-later, https://ccache.dev, not deprecated in Homebrew; known advisories: not verified |
 | rsync | system `/usr/bin/rsync` (openrsync, protocol 29) | macOS base system; `scripts/package-macos.sh` copies sources with it | macOS; known advisories: not verified |
-| Qt | API minimum **6.8**; builds with 6.8.2 (Debian 13) and **6.12.0** (macOS, Windows) | `find_package(Qt6 6.8 …)` in `CMakeLists.txt`, installers | see below |
+| Qt | API minimum **6.8**; builds with 6.8.2 (Debian 13), **6.12.1** (macOS) and 6.10.3 (Windows) | `find_package(Qt6 6.8 …)` in `CMakeLists.txt`, installers | see below |
 
 ### Qt (confirmed at the H0.2 review, 2026-10-15)
 
 | Platform | Version | Source | Integrity |
 |---|---|---|---|
 | Debian 13 amd64 | 6.8.2 (`qt6-base-dev 6.8.2+dfsg-9+deb13u2`) | Debian packages | apt signatures; security updates from Debian |
-| macOS | 6.12.0 | Homebrew `qt` | Homebrew bottle checksums |
+| macOS | 6.12.1 | Homebrew `qt` | Homebrew bottle checksums |
 | Windows 11 x64 | 6.10.3 (`win64_msvc2022_64`) | Qt online repository through aqtinstall 3.3.0 | aqtinstall verifies the hashes published by the Qt repository |
 
 The Windows MSI (`scripts/package-msi.ps1`, 2026-10-20) uses 6.10.3 because
@@ -68,8 +68,8 @@ each library are not yet included in the DMG (not verified, H4.3).
 
 | Component | Version | Licence | Origin | Archive SHA-256 | Cross-check |
 |---|---|---|---|---|---|
-| Scintilla (incl. `qt/ScintillaEdit`) | 5.6.7 | HPND-style (`third_party/scintilla/License.txt`) | https://www.scintilla.org/scintilla567.tgz | `19e4476706750056f86ca70974810e4a5b08e73477e13f7d9fae78243606f6a7` | Identical to the SourceForge release file |
-| Lexilla | 5.5.4 | HPND-style (`third_party/lexilla/License.txt`) | https://www.scintilla.org/lexilla554.tgz | `fcd9ef74236a12359d1039827c93dbf827aa476c46f9fd6eef60bb96db1af2f6` | Same tree as GitHub tag `ScintillaOrg/lexilla` `rel-5-5-4` (only VCS files differ) |
+| Scintilla (incl. `qt/ScintillaEdit`) | 5.6.9 | HPND-style (`third_party/scintilla/License.txt`) | https://www.scintilla.org/scintilla569.tgz | `1622546ce1d3804b589292f1adae98ad1d87fa8c43bb401edc098adae12dcacb` | Identical to the SourceForge release file (checked 2026-11-27). Updated from 5.6.7: change-history undo crash fix, Unicode 17, XPM regression of 5.6.8 fixed |
+| Lexilla | 5.5.5 | HPND-style (`third_party/lexilla/License.txt`) | https://www.scintilla.org/lexilla555.tgz | `fa4093ad5c48acf49a6f3eca1b75143a5c824ef1a6f5b0ee59e8c3d6a970f229` | Same tree as GitHub tag `ScintillaOrg/lexilla` `rel-5-5-5` (commit `e67537693bfb1ae4e6f643dcab725a38ffeac3e3`; only VCS files differ; checked 2026-11-27). Updated from 5.5.4 for security fixes: out-of-bounds writes in the DMIS, Perl, Raku, TCMD and TeX lexers, hangs (Julia, Perl), crashes (C++, Visual Prolog) and out-of-bounds reads (Ruby, X12), all reachable by opening an untrusted file |
 
 | Corrosion | 0.6.1 | MIT (`third_party/corrosion/LICENSE`) | https://github.com/corrosion-rs/corrosion tag `v0.6.1` (commit `1499b14e4906a2890f5cee1547c8848db261753d`) | — (git tag, no archive) | Tag commit confirmed with `git ls-remote`; `cmake/`, top-level files only (tests and docs not vendored) |
 | Geany data (subset; templates and snippets added in H2.5b, same tag, existing files verified identical) | 2.1.0 | GPL-2.0-or-later; colour schemes per their headers (GPL/LGPL-2.0-or-later, MIT, BSD, public domain) | https://github.com/geany/geany tag `2.1.0` (commit `cb5ff3cf0b63971010e60ea2feedd1a0181c1ace`) | — (git tag) | Tag commit confirmed with `git ls-remote`; maintainer chose the version (2026-10-15); converted to `data/` by `tools/geany-import` |
@@ -100,20 +100,21 @@ latest stable on 2026-10-15.
 |---|---|---|---|---|---|---|
 | cxx-qt, cxx-qt-lib, cxx-qt-build | 0.10.0 | MIT OR Apache-2.0 | 1.85 | crates.io, github.com/KDAB/cxx-qt | Rust ↔ Qt bridge | **In use (H0.3)**, `ferny_bridge`; cxx-qt-lib without default features |
 | cxx | 1.0.205 | MIT OR Apache-2.0 | 1.88 | crates.io, github.com/dtolnay/cxx | FFI used by the cxx-qt bridge | **In use (H0.3)** |
-| ropey | 1.6.1 (stable; 2.0 is beta) | MIT OR Apache-2.0 | 1.65 | crates.io, github.com/cessen/ropey | Rope mirror of buffers | H1.1 |
-| encoding_rs | 0.8.42 | (Apache-2.0 OR MIT) AND BSD-3-Clause | 1.88 | crates.io, github.com/hsivonen/encoding_rs | Encodings | **In use (H1.1)**, `ferny-core` |
+| ropey | 1.6.1 (stable; 2.0 is beta) | MIT OR Apache-2.0 | 1.65 | crates.io, github.com/cessen/ropey | Rope mirror of buffers | **Not in use**: evaluated for the rope mirror, but H1.1 shipped without it and no manifest declares it (checked 2026-12-02) |
+| encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | 1.88 | crates.io, github.com/hsivonen/encoding_rs | Encodings | **In use (H1.1)**, `ferny-core` |
 | chardetng | 1.0.0 (default features off) | Apache-2.0 OR MIT | 1.40 | crates.io, github.com/hsivonen/chardetng (Mozilla, Firefox's detector) | Encoding detection | **In use (H1.1)**, `ferny-core`; maintainer decision 2026-10-15. Has two small `unsafe` SIMD blocks (x86 only) |
 | serde | 1.0.229 (`derive`) | MIT OR Apache-2.0 | 1.56 | crates.io | Settings (de)serialisation | **In use (H1.2)**, `ferny-core` session, `ferny-syntax` (H1.3a); brought forward from H1.5 (maintainer decision) |
-| toml | 1.1.8 | MIT OR Apache-2.0 | 1.85 | crates.io, github.com/toml-rs/toml | TOML settings | **In use (H1.2)**, `session.toml`; `ferny-config` (H1.5a) |
+| toml | 1.2.3 | MIT OR Apache-2.0 | 1.85 | crates.io, github.com/toml-rs/toml | TOML settings | **In use (H1.2)**, `session.toml`; `ferny-config` (H1.5a) |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | 1.77 | crates.io | Typed errors | **In use (H0.3)**, `ferny-core` |
 | tracing | 0.1.44 | MIT | 1.65 | crates.io, github.com/tokio-rs/tracing | Local logging | Not used: the local log (H3.2) is a few lines in `ferny-core::log` |
-| regex | 1.13.1 | MIT OR Apache-2.0 | 1.65 | crates.io, github.com/rust-lang/regex | Search (linear-time engine) | **In use (H1.3a)** by `tools/geany-import`; in `ferny-core` (`.editorconfig` globs) since H1.3c and search since H1.4 |
+| regex | 1.13.2 | MIT OR Apache-2.0 | 1.65 | crates.io, github.com/rust-lang/regex | Search (linear-time engine) | **In use (H1.3a)** by `tools/geany-import`; in `ferny-core` (`.editorconfig` globs) since H1.3c and search since H1.4 |
 | serde_json | 1.0.154 | MIT OR Apache-2.0 | 1.56 | crates.io, github.com/serde-rs/json | JSON-RPC with language servers | **In use (H3.1a)**, `ferny-lsp`, `ferny-bridge`; approved 2026-10-16; was already in `Cargo.lock` as a build dependency, no new crates; `cargo audit`: no advisories |
-| tree-sitter | 0.27.1 | MIT | 1.90 | crates.io, github.com/tree-sitter/tree-sitter (official) | Parsing for symbols | **In use (H2.2)**, `ferny-syntax`; C runtime compiled with `cc`; brings `tree-sitter-language` 0.1.x and `streaming-iterator` 0.1.9 (MIT OR Apache-2.0) |
+| tree-sitter | 0.27.2 | MIT | 1.90 | crates.io, github.com/tree-sitter/tree-sitter (official) | Parsing for symbols | **In use (H2.2)**, `ferny-syntax`; C runtime compiled with `cc`; brings `tree-sitter-language` 0.1.x and `streaming-iterator` 0.1.9 (MIT OR Apache-2.0) |
 | tree-sitter-c / -cpp / -rust / -python / -javascript | 0.24.2 / 0.23.4 / 0.24.2 / 0.25.0 / 0.25.0 | MIT | — | crates.io, github.com/tree-sitter/tree-sitter-{c,cpp,rust,python,javascript} (official organisation, maintained) | Grammars and their `tags.scm` for the Symbols sidebar | **In use (H2.2)**, approved 2026-10-16; generated C parsers compiled with `cc`; one fuzz target (`symbols`) covers all five |
-| mlua (`lua54`, `vendored`) | 0.12.2 | MIT | 1.88 | crates.io, github.com/mlua-rs/mlua | Lua 5.4 plugin host | **In use (H3.2)**, `ferny-plugin` (and the `lua_patterns` fuzz target since the phase 3 audit, as a reference); approved 2026-10-16; features `lua54` + `vendored`: Lua 5.4.9 compiled with `cc` from `lua-src` 551.0.2 (MIT); brings 16 crates (autocfg, bitflags, bstr, either, lock_api, lua-src, luajit-src, mlua-sys, num-traits, parking_lot, parking_lot_core, pkg-config, redox_syscall, rustc-hash, smallvec and mlua itself), all MIT and/or Apache-2.0; `cargo deny` and `cargo audit`: clean |
-| pulldown-cmark (`html` only) | 0.13.4 | MIT | 1.71.1 | crates.io, github.com/raphlinus/pulldown-cmark (maintained) | Markdown preview | **In use (H4.2b)**, `ferny-core`; approved 2026-10-17; brings `pulldown-cmark-escape` 0.11.0 (MIT) and `unicase` 2.10.0 (MIT OR Apache-2.0); `cargo deny` and `cargo audit`: clean |
+| mlua (`lua54`, `vendored`) | 0.12.3 | MIT | 1.88 | crates.io, github.com/mlua-rs/mlua | Lua 5.4 plugin host | **In use (H3.2)**, `ferny-plugin` (and the `lua_patterns` fuzz target since the phase 3 audit, as a reference); approved 2026-10-16; features `lua54` + `vendored`: Lua 5.4.9 compiled with `cc` from `lua-src` 551.1.1 (MIT); brings 17 crates (autocfg, bitflags, bstr, either, lock_api, lua-src, luajit-src, maybe-dangling, mlua-sys, num-traits, parking_lot, parking_lot_core, pkg-config, redox_syscall, rustc-hash, smallvec and mlua itself), all MIT and/or Apache-2.0 or Zlib; `cargo deny` and `cargo audit`: clean. Updated from 0.12.2 on 2026-12-02: mlua-sys 0.14.0, lua-src 551.1.1, new transitive `maybe-dangling` 0.1.2 (Zlib OR MIT OR Apache-2.0) |
+| pulldown-cmark (`html` only) | 0.13.6 | MIT | 1.71.1 | crates.io, github.com/raphlinus/pulldown-cmark (maintained) | Markdown preview | **In use (H4.2b)**, `ferny-core`; approved 2026-10-17; brings `pulldown-cmark-escape` 0.11.0 (MIT) and `unicase` 2.10.0 (MIT OR Apache-2.0); `cargo deny` and `cargo audit`: clean. Updated from 0.13.4 on 2026-11-07: 0.13.4 is affected by RUSTSEC-2026-0433 and RUSTSEC-2026-0414 (high, fixed in 0.13.5 and 0.13.6) |
 | spellbook | 0.4.2 | MPL-2.0 (compatible with GPL-2.0-or-later as a secondary licence) | 1.70 | crates.io, github.com/helix-editor/spellbook (maintained by the Helix editor project) | Spell checking with Hunspell dictionaries | **In use (H4.2c)**, `ferny-core`; approved 2026-10-17; no new transitive crates (`foldhash`, `hashbrown` already present); `cargo deny` and `cargo audit`: clean; no dictionary bundled |
+| agent-client-protocol | 5.6.1 (pinned `=5.6.1`) | Apache-2.0 (LICENSE and crate metadata, checked 2026-11-07) | 1.88.0 | crates.io; github.com/agentclientprotocol/rust-sdk (LICENSE read) | ACP types for the external agent client (`ferny-agent`, F1) | **Declared in v0.6.23, not yet used.** Measured with 119 transitive crates, all permissive (MIT, Apache-2.0, Zlib, Unlicense, Unicode-3.0); `cargo deny check` ok; `cargo audit` clean on 2026-11-07. Its `process` feature (shell-words, async runtime) is NOT enabled; its stdio reader has no size limit, so R5 requires a bounded transport in Ferny. Through `serde_with` it locks `chrono` 0.4.45 (RUSTSEC-2026-0543, unmaintained), which is **never compiled**. `cargo audit` ignores only that advisory while the gate step `chrono not compiled` passes (security exception with owner and expiry, review by 2027-03-01). Updated from 5.0.0 on 2026-12-02: schema 1.15.1 → 1.22.0; transitive tree unchanged (64 unique crates, `cargo tree -p agent-client-protocol --target all`); `ferny-agent` compiles unchanged, its 67 tests pass and the R5 bounded transport is re-verified (`chrono` still never compiled) |
 
 Evidence (2026-10-15, throwaway project with all the crates above, 171
 crates in the resolved graph): `cargo audit` → **no advisories**;

@@ -18,6 +18,7 @@ crate-type = ["staticlib"]
 [dependencies]
 ferny-build.workspace = true
 ferny-core.workspace = true
+ferny-agent.workspace = true
 ferny-config.workspace = true
 ferny-lsp.workspace = true
 ferny-plugin.workspace = true

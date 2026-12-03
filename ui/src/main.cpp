@@ -9,6 +9,7 @@
 #include "messagewindow.h"
 #include "preferences.h"
 #include "singleinstance.h"
+#include "theme.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -23,6 +24,7 @@
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QMenuBar>
+#include <QPalette>
 #include <QPixmap>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -156,6 +158,13 @@ int main(int argc, char *argv[]) {
         QStringLiteral(
             "With --smoke-test: open Preferences, check one editor per setting, apply the "
             "unchanged values and report."));
+    const QCommandLineOption smokeToast(
+        QStringLiteral("smoke-toast"),
+        QStringLiteral("With --smoke-test: raise an error toast with <text> and report."),
+        QStringLiteral("text"));
+    const QCommandLineOption smokeTheme(
+        QStringLiteral("smoke-theme"),
+        QStringLiteral("With --smoke-test: apply the dark, then the light theme and report."));
     const QCommandLineOption ipcDir(
         QStringLiteral("ipc-dir"),
         Cli::tr("Use <dir> for the single-instance endpoint (used by the automated tests)."),
@@ -269,7 +278,7 @@ int main(int argc, char *argv[]) {
           smokeFind,     smokeReplace,     smokeFlags,    smokeFindInFiles,  smokeBrowse,
           smokeScribble, smokeTrust,       smokeInput,    smokeBuild,        smokeLspWait,
           smokeWait,     smokeHover,       safeMode,      smokeGrantPlugins, smokeSelectAll,
-          smokeAutosave, smokeDelay,       smokeIpcWait}) {
+          smokeAutosave, smokeDelay,       smokeIpcWait,  smokeTheme,        smokeToast}) {
         parser.addOption(option);
     }
     parser.process(app);
@@ -298,6 +307,7 @@ int main(int argc, char *argv[]) {
     QString settingsPath;
     QString keybindingsPath;
     QString buildPath;
+    QString agentTrustPath;
     if (parser.isSet(configDir) || !smoke) {
         const QDir dir(parser.isSet(configDir)
                            ? parser.value(configDir)
@@ -336,6 +346,7 @@ int main(int argc, char *argv[]) {
             std::fprintf(stderr, "ferny: %s\n", warning.toUtf8().constData());
         }
         buildPath = dir.filePath(QStringLiteral("build.toml"));
+        agentTrustPath = dir.filePath(QStringLiteral("trust.toml"));
         // Trusted folders (H2.1); an invalid store trusts nothing.
         if (!core.loadTrust(dir.filePath(QStringLiteral("trust.toml")))) {
             std::fprintf(stderr, "ferny: trust.toml is invalid; no folder is trusted\n");
@@ -356,6 +367,7 @@ int main(int argc, char *argv[]) {
     const QString activeLanguage = installTranslations(app, uiLanguage);
 
     ferny::MainWindow window(core);
+    window.setAgentTrustFile(agentTrustPath);
     // Smoke tests never write the user's files.
     if (!smoke) {
         window.setConfigPaths(settingsPath, keybindingsPath);
@@ -710,6 +722,33 @@ int main(int argc, char *argv[]) {
                 std::printf("smoke: shortcut %s\n",
                             shortcutKeys.isEmpty() ? "none" : shortcutKeys.constData());
             }
+            if (parser.isSet(smokeToast)) {
+                // v0.6.54: an error toast is shown and mirrored in Messages.
+                std::printf("smoke: toast %s\n",
+                            window.smokeToast(parser.value(smokeToast)).toUtf8().constData());
+            }
+            if (parser.isSet(smokeTheme)) {
+                // v0.6.51: each theme reaches the palette and the style sheet
+                // (no placeholder left), and the editor keeps its scheme's
+                // background (the style sheet never paints Scintilla).
+                QByteArray report;
+                for (const QString &variant : {QStringLiteral("dark"), QStringLiteral("light")}) {
+                    window.setInterfaceTheme(variant);
+                    const QString sheet = ferny::appliedStyleSheet();
+                    const bool ok = ferny::activeThemeVariant() == variant &&
+                                    QApplication::palette().color(QPalette::Window) ==
+                                        ferny::themeColor(QStringLiteral("window")) &&
+                                    !sheet.isEmpty() && !sheet.contains(QStringLiteral("${")) &&
+                                    qApp->styleSheet() == sheet;
+                    report += ' ' + variant.toUtf8() + '=' + (ok ? "ok" : "failed") +
+                              QByteArray(" back=") +
+                              QByteArray::number(static_cast<uint>(editor->defaultBackground()), 16)
+                                  .rightJustified(6, '0') +
+                              " accent=" +
+                              ferny::themeColor(QStringLiteral("accent")).name().mid(1).toUtf8();
+                }
+                std::printf("smoke: theme%s\n", report.constData());
+            }
             if (parser.isSet(smokePrefs)) {
                 // H5.2: every descriptor has exactly one editor, the approved
                 // category layout is in place and the unchanged values pass
@@ -721,11 +760,14 @@ int main(int argc, char *argv[]) {
                 actual.sort();
                 const QStringList rejected = dialog.apply();
                 const QByteArray pages = dialog.pageTitles().join(QLatin1Char('|')).toUtf8();
-                const bool layoutOk = pages == "General|Editor|Files|Templates|Security";
-                const bool ok =
-                    actual == expected && !actual.isEmpty() && rejected.isEmpty() && layoutOk;
-                std::printf("smoke: prefs coverage=%s rejected=%d pages=%s\n", ok ? "ok" : "failed",
-                            static_cast<int>(rejected.size()), pages.constData());
+                // The page list is checked by the test's regex (it depends
+                // on the language).
+                const bool ok = actual == expected && !actual.isEmpty() && rejected.isEmpty();
+                // Every page fits the default size without scroll bars.
+                const bool fits = dialog.pagesFit();
+                std::printf("smoke: prefs coverage=%s rejected=%d pages=%s fits=%s\n",
+                            ok ? "ok" : "failed", static_cast<int>(rejected.size()),
+                            pages.constData(), fits ? "ok" : "failed");
             }
             // The current document, whatever opened it (H2.5b templates).
             std::printf(
@@ -768,6 +810,8 @@ int main(int argc, char *argv[]) {
             QApplication::processEvents();
             const QByteArray fields = window.statusFields().join(QLatin1Char('|')).toUtf8();
             std::printf("smoke: status %s\n", fields.constData());
+            std::printf("smoke: trust-chip %s\n", window.trustChipState().toUtf8().constData());
+            std::printf("smoke: titlebar %s\n", window.titleBarState().toUtf8().constData());
             const QByteArray documents = window.documentNames().join(QLatin1Char('|')).toUtf8();
             std::printf("smoke: documents %s\n", documents.constData());
             const QByteArray symbolList = window.symbolEntries().join(QLatin1Char('|')).toUtf8();

@@ -13,3 +13,7 @@
 // macro does not accept attributes on individual items.
 #[allow(unsafe_code, clippy::too_many_arguments)]
 pub mod core_object;
+
+// The agent panel bridge (F5); see agent_object.rs for its SAFETY note.
+#[allow(unsafe_code)]
+pub mod agent_object;

@@ -211,6 +211,15 @@ void FernyEditor::applyHighlighting(const Highlighting &h) {
         send(SCI_STYLESETFORE, STYLE_LINENUMBER, bgr(h.lineNumbers->fore));
         send(SCI_STYLESETBACK, STYLE_LINENUMBER, bgr(h.lineNumbers->back));
     }
+    // Fold margin and its markers (as Geany: marker fill = the margin's ink).
+    if (h.foldMargin) {
+        send(SCI_SETFOLDMARGINCOLOUR, 1, bgr(h.foldMargin->back));
+        send(SCI_SETFOLDMARGINHICOLOUR, 1, bgr(h.foldMargin->back));
+        for (int marker = SC_MARKNUM_FOLDEREND; marker <= SC_MARKNUM_FOLDEROPEN; ++marker) {
+            send(SCI_MARKERSETFORE, static_cast<uptr_t>(marker), bgr(h.foldMargin->back));
+            send(SCI_MARKERSETBACK, static_cast<uptr_t>(marker), bgr(h.foldMargin->fore));
+        }
+    }
     if (h.caret) {
         send(SCI_SETCARETFORE, static_cast<uptr_t>(bgr(h.caret->fore)));
     }

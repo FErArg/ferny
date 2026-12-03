@@ -4,5 +4,6 @@
 fn main() {
     cxx_qt_build::CxxQtBuilder::new()
         .file("src/core_object.rs")
+        .file("src/agent_object.rs")
         .build();
 }

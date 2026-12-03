@@ -139,7 +139,22 @@ if (-not (Test-Path 'Cargo.toml')) {
     Skip-Check 'cargo deny' 'cargo-deny or deny.toml missing'
   }
   if ((Test-CargoSub 'audit') -and (Test-Path 'Cargo.lock')) {
-    Invoke-Check 'cargo audit' 'cargo' @('audit', '--deny', 'warnings')
+    # RUSTSEC-2026-0543 (chrono unmaintained) is ignored only while chrono stays out of the
+    # compiled graph; security exception with owner and expiry (see SECURITY.md).
+    Invoke-Check 'cargo audit' 'cargo' @('audit', '--deny', 'warnings', '--ignore', 'RUSTSEC-2026-0543')
+    Write-Host ('  {0,-26} ' -f 'chrono not compiled') -NoNewline
+    $inLock = Select-String -Path 'Cargo.lock' -Pattern '^name = "chrono"$' -Quiet
+    $tree = ''
+    if ($inLock) { $tree = & cargo tree --workspace --locked --target all -e normal,build -i chrono 2>&1 | Out-String }
+    # Fail closed when cargo tree itself fails.
+    if ($inLock -and (($LASTEXITCODE -ne 0) -or ($tree -match '(?m)^chrono v'))) {
+      Write-Host 'FAILED'
+      Add-Result 'FAIL' 'chrono not compiled' 'chrono entered the build: RUSTSEC-2026-0543 exception no longer applies'
+      $script:failed++
+    } else {
+      Write-Host 'ok'
+      Add-Result 'PASS' 'chrono not compiled' ''
+    }
   } else {
     Skip-Check 'cargo audit' 'cargo-audit or Cargo.lock missing'
   }

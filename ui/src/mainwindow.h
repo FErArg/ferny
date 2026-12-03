@@ -4,12 +4,14 @@
 #include <QList>
 #include <QMainWindow>
 #include <QPoint>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
 
 #include "ferny_bridge/src/core_object.cxxqt.h"
 
+class QActionGroup;
 class QCloseEvent;
 class QDockWidget;
 class QPagedPaintDevice;
@@ -24,7 +26,9 @@ class QMenu;
 class QProcess;
 class QTabWidget;
 class QToolBar;
+class QPushButton;
 class QTimer;
+class QVBoxLayout;
 
 namespace ferny {
 
@@ -33,7 +37,11 @@ struct DisplayOptions;
 struct EditingOptions;
 class FileBrowser;
 class FindBar;
+class AgentPanelWidget;
 class MessageWindow;
+class QuickPicker;
+class ToastStack;
+struct QuickItem;
 
 // The editor window: one tab per document. The core owns what is known
 // about each document's file; each tab's editor owns the text.
@@ -65,6 +73,8 @@ public:
 
     // Sidebar and message window (H1.6a).
     FileBrowser *fileBrowser() const { return m_files; }
+    // Trust file for the agent panel (the same one the core loads).
+    void setAgentTrustFile(const QString &path);
     MessageWindow *messageWindow() const { return m_messageWindow; }
     // Names in the Documents sidebar, in order.
     QStringList documentNames() const;
@@ -74,6 +84,14 @@ public:
     QString symbolsSource() const { return m_symbolsSource; }
     // Texts of the status-bar fields, in order (smoke tests).
     QStringList statusFields() const;
+    // Test support (v0.6.53): "trusted|restricted visible=yes|no".
+    QString trustChipState() const;
+    // Test support (v0.6.54): raises an error toast and reports
+    // "count=N mirrored=yes|no" (also in the Messages tab).
+    QString smokeToast(const QString &text);
+    // Test support (v0.6.55): "unified=yes|no inset=N", N being the space
+    // the toolbar leaves for the window buttons.
+    QString titleBarState() const;
 
     // Smoke tests: File → Import Geany Settings… reads `dir` without
     // dialogs. Returns the summary line of the last import.
@@ -126,8 +144,11 @@ public:
     // Runs a registered command on the current tab (as the menus do).
     bool runCommand(const QString &commandId);
 
-    // Applies a colour scheme to every tab (unknown ids: the default).
+    // Applies a colour scheme to every tab (`auto` follows the theme;
+    // unknown ids: `auto`).
     void setColorScheme(const QString &id);
+    // Sets `ui.theme` (`light`, `dark`, `system`), applies and saves it.
+    void setInterfaceTheme(const QString &setting);
     QString colorScheme() const { return m_scheme; }
 
     // Where settings.toml and keybindings.toml are saved; empty = never.
@@ -185,8 +206,18 @@ protected:
 private:
     void createMenus();
     void createDocks();
+    // How a message is shown (v0.6.54): Info in the Messages tab and the
+    // status bar; Result (of an action the user started) and Error also as
+    // a toast. Errors stay until dismissed.
+    enum class Severity { Info, Result, Error };
     // Appends to the Messages tab (and shows it) and the status bar.
-    void showMessage(const QString &text);
+    void showMessage(const QString &text, Severity severity = Severity::Info);
+    // Quick picker rows for `text` (prefix `>` commands, `@` symbols,
+    // `:` line, none = open documents).
+    QList<QuickItem> quickItems(const QString &text);
+    void quickOpen(const QString &prefix);
+    void updateBreadcrumb();
+    void showInlineDiagnostics(FernyEditor *editor, int count);
     // Rebuilds the Documents sidebar from the tabs.
     void refreshDocuments();
     // Rebuilds the Symbols sidebar for the current document (H2.2).
@@ -250,6 +281,7 @@ private:
     void runUiCommand(const QString &commandId);
     void rebuildRecentMenu();
     void createToolbar();
+    void setupUnifiedTitleBar();
     void refreshToolbarActions();
 
     // Tabs.
@@ -289,11 +321,19 @@ private:
     DisplayOptions displayOptions() const;
     EditingOptions editingOptions() const;
     void toggleDisplaySetting(const QString &key, const QString &commandId);
+    // Paints the interface with the `ui.theme` setting (fails closed).
+    void applyInterfaceTheme();
+    void reloadAppearanceFile(const QString &path);
+    void updateTabCloseButtons(int hovered = -1);
+    // The scheme the editors paint with (`auto` resolved).
+    QString effectiveScheme() const;
     void setShowInvisible(bool show);
     void showPreferences();
     void importGeany();
     // Document → Trust Folder… (H2.1): the document's folder or a parent.
     void trustFolder();
+    // Trusts the Files root for the agent panel and reloads the trust file.
+    void trustAgentFolder();
     void showShortcuts();
     void refreshShortcuts();
     void saveSettings();
@@ -303,6 +343,8 @@ private:
 
     // Search (H1.4).
     void openFindBar(bool replace);
+    // Passes the current find/replace shortcuts to the find bar's tooltips.
+    void updateFindBarHints();
     bool findInEditor(bool forward);
     void replaceOne();
     void replaceAllInEditor();
@@ -313,6 +355,33 @@ private:
     void gotoLine();
     // Reports a search status; true if a match was found.
     bool reportSearch(SearchStatus status);
+    // Live search (phase 2 of the find bar plan): marks every match in the
+    // current editor, updates the counter and, after a query edit, jumps to
+    // the first match from where the bar was opened.
+    void refreshSearch();
+    void updateSearchCounter();
+    void clearSearchMarks();
+    QTimer *m_searchTimer = nullptr;
+    QList<std::int64_t> m_searchRanges;  // flattened [start, end) byte pairs
+    bool m_searchTruncated = false;
+    bool m_searchJump = false;
+    std::int64_t m_searchAnchor = 0;
+    QPointer<FernyEditor> m_searchEditor;
+    // Find bar placement (phase 3): docked in the central layout, or a
+    // floating child of the central widget over the current editor's
+    // viewport (never a child of an editor, which tabs delete).
+    void placeFindBar();
+    void positionFindBar();
+    // Lines kept between a revealed match and the top (or bottom) edge of
+    // `editor`; more on the side the floating bar covers.
+    int revealMargin(FernyEditor *editor, bool top) const;
+    // Corner picker of the floating bar: four drop zones over the editor.
+    void showCornerPicker(bool focusCurrent);
+    void hideCornerPicker();
+    void chooseCorner(const QString &corner);
+    QWidget *m_cornerPicker = nullptr;
+    QVBoxLayout *m_centralLayout = nullptr;
+    QPointer<FernyEditor> m_findHost;
     void updateTabLabel(FernyEditor *editor);
     void updateTitle();
     void updateStatus();
@@ -376,6 +445,10 @@ private:
     QSplitter *m_splitter = nullptr;
     // Markdown preview (H4.2b).
     QDockWidget *m_previewDock = nullptr;
+    // Agent panel (F5): hidden until the user shows it.
+    QDockWidget *m_agentDock = nullptr;
+    AgentPanelWidget *m_agent = nullptr;
+    QString m_agentTrustFile;
     QTextBrowser *m_preview = nullptr;
     QTimer *m_previewTimer = nullptr;
     void refreshPreview();
@@ -393,6 +466,11 @@ private:
                                   const QString &word);
     void runBeforeSave(FernyEditor *editor);
     QWidget *m_banner = nullptr;
+    QuickPicker *m_picker = nullptr;
+    ToastStack *m_toasts = nullptr;
+    QPushButton *m_breadcrumb = nullptr;
+    QLabel *m_bannerIcon = nullptr;
+    bool m_bannerDismissed = false;  // for this window only
     QHash<quint64, int> m_lspStatus;
     QSet<QString> m_lspReported;
     // Diagnostics per document: (start, end, severity, message).
@@ -430,8 +508,9 @@ private:
     QString m_lastImportReport;
     QMenu *m_recentMenu = nullptr;
     QMenu *m_schemeMenu = nullptr;
+    QActionGroup *m_themeGroup = nullptr;
     QMenu *m_filetypeMenu = nullptr;
-    QString m_scheme = QStringLiteral("default");
+    QString m_scheme = QStringLiteral("auto");
     // Defaults on (H1.3b); the settings decide from H1.5a.
     bool m_showInvisible = true;
     bool m_autoClose = true;
