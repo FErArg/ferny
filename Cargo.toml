@@ -17,7 +17,7 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.6.55"
+version = "0.6.56"
 # A workspace version bump changes each local package's lockfile entry. After
 # editing this value, regenerate Cargo.lock with the pinned toolchain before
 # running the gate's --locked Clippy/test commands.
@@ -45,10 +45,10 @@ cxx-qt-build = "=0.10.0"
 thiserror = "=2.0.21"
 encoding_rs = "=0.8.44"
 chardetng = { version = "=1.0.0", default-features = false }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 toml = "=1.2.3"
 regex = "=1.13.2"
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 # Lua 5.4 plugin host (H3.2), Lua compiled from source (vendored).
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
 spellbook = "=0.4.2"

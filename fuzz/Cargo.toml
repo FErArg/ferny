@@ -17,7 +17,7 @@ ferny-build = { path = "../crates/ferny-build" }
 ferny-core = { path = "../crates/ferny-core" }
 ferny-lsp = { path = "../crates/ferny-lsp" }
 ferny-plugin = { path = "../crates/ferny-plugin" }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 ferny-config = { path = "../crates/ferny-config" }
 ferny-syntax = { path = "../crates/ferny-syntax" }
 

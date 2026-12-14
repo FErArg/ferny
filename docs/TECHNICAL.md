@@ -3,7 +3,7 @@
 Stable headings so agents can parse and extend it.
 Unknown values are marked `[TO COMPLETE]` or `not verified`.
 
-- Project: Ferny · Version: 0.6.55 (phase 4 maintenance) · Doc date: 2026-12-03
+- Project: Ferny · Version: 0.6.56 (phase 4 maintenance) · Doc date: 2026-12-14
 - Review owner: maintainer (ferny@ferarg.com)
 
 ## 1. Executive summary

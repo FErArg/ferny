@@ -164,7 +164,7 @@ while [ "$changed" = 1 ]; do
   done < <(find "$STAGE" -type f \( -name '*.exe' -o -name '*.dll' \))
 done
 
-x86_64-w64-mingw32-objdump -f "$STAGE/ferny.exe" | grep -q 'i386:x86-64' || fail "ferny.exe is not x86-64"
+grep -q 'i386:x86-64' <<<"$(x86_64-w64-mingw32-objdump -f "$STAGE/ferny.exe")" || fail "ferny.exe is not x86-64"
 LC_ALL=C grep -q "$VERSION" "$STAGE/ferny.exe" || fail "ferny.exe does not contain version $VERSION"
 
 makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DSRCDIR="$SRC" -DOUT="$WORK/$NAME" \

@@ -214,7 +214,7 @@ qt_version="$(qmake -query QT_VERSION 2>/dev/null || echo "not recorded")"
 # Absolute rpaths left by Homebrew builds (e.g. libdbus) would let a
 # library outside the bundle be loaded: remove them.
 while IFS= read -r -d '' bin; do
-  if file -b "$bin" | grep -q 'Mach-O'; then
+  if grep -q 'Mach-O' <<<"$(file -b "$bin")"; then
     otool -l "$bin" | awk '/cmd LC_RPATH$/ {want=1; next} want && $1 == "path" {print $2; want=0}' |
       { grep -v '^@' || true; } | while IFS= read -r rpath; do
       chmod u+w "$bin"
@@ -244,7 +244,7 @@ fi
 codesign --verify --deep --strict "$app" || die "signature verification failed"
 bad=0
 while IFS= read -r -d '' bin; do
-  if file -b "$bin" | grep -q 'Mach-O'; then
+  if grep -q 'Mach-O' <<<"$(file -b "$bin")"; then
     archs="$(lipo -archs "$bin" 2>/dev/null || true)"
     case " $archs " in *" arm64 "*) ;; *) echo "not arm64: $bin ($archs)" >&2; bad=1 ;; esac
     # Every loaded library must be inside the bundle or part of the system,
@@ -290,11 +290,12 @@ case "$smoke" in
   *) die "smoke test of the packaged app failed" ;;
 esac
 # Plugins must come from the bundle, never from a Qt installation.
-if grep -E 'loaded library|Found metadata in lib' "$work/plugins.log" | grep -v "$mount_point" | grep -q .; then
-  grep -E 'loaded library|Found metadata in lib' "$work/plugins.log" | grep -v "$mount_point" >&2
+outside="$(grep -E 'loaded library|Found metadata in lib' "$work/plugins.log" | grep -v "$mount_point" || true)"
+if [ -n "$outside" ]; then
+  printf '%s\n' "$outside" >&2
   die "the packaged app loaded Qt plugins from outside the bundle"
 fi
-grep 'loaded library' "$work/plugins.log" | grep -qF "\"$mount_point/Ferny.app/Contents/PlugIns/" ||
+grep -qF "\"$mount_point/Ferny.app/Contents/PlugIns/" <<<"$(grep 'loaded library' "$work/plugins.log" || true)" ||
   die "no plugin loaded from the bundle"
 hdiutil detach -quiet "$mount_point"
 mount_point=""

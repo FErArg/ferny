@@ -12,7 +12,7 @@
 cmake_minimum_required(VERSION 3.28)
 
 project(Ferny
-    VERSION 0.6.55
+    VERSION 0.6.56
     DESCRIPTION "Geany-inspired programmer's editor"
     LANGUAGES CXX
 )

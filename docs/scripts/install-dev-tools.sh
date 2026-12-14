@@ -260,7 +260,7 @@ say "Installed versions"
 # Print the first output line that contains a version number.
 show() {
   if have "$1"; then
-    printf '    %-13s %s\n' "$1" "$("$@" 2>/dev/null | grep -m 1 -E '[0-9]+\.[0-9]+' || true)"
+    printf '    %-13s %s\n' "$1" "$(grep -m 1 -E '[0-9]+\.[0-9]+' <<<"$("$@" 2>/dev/null)" || true)"
   else
     printf '    %-13s %s\n' "$1" "missing"
   fi

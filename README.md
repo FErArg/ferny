@@ -10,7 +10,7 @@ It is designed to stay quiet by default: opening a file never runs code,
 project tools need you to trust the folder first, and nothing is sent over
 the network.
 
-> **Status:** v0.6.55, a phase 4 maintenance release. The next milestone is
+> **Status:** v0.6.56, a phase 4 maintenance release. The next milestone is
 > the 1.0 release candidate (H4.4). See [Project status](#project-status).
 
 ## Contents
@@ -321,7 +321,7 @@ cannot run on your machine are reported as not verified, not as passing.
 
 ## Project status
 
-- **Current version:** v0.6.55 (phase 4 maintenance release).
+- **Current version:** v0.6.56 (phase 4 maintenance release).
 - **Done:** the editor and file handling (phase 1), symbols, build and projects
   (phase 2), the LSP client and Lua plugin host (phase 3), and printing, export,
   split view, Markdown preview, spell check and Git integration (phase 4).
