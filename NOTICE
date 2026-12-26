@@ -20,3 +20,7 @@ Third-party components keep their own licences:
 
 Lucide icons (imagenes/lucide/): Copyright (c) 2026 Lucide Icons and
 Contributors; ISC License. https://lucide.dev/
+
+Material Symbols (imagenes/material-symbols/): Copyright Google LLC; Apache
+License 2.0; https://github.com/google/material-design-icons. Ferny uses only
+`cancel.svg`, recoloured to red for the tab close button.

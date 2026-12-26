@@ -102,7 +102,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "ferny-build"
-version = "0.6.56"
+version = "0.6.62"
 dependencies = [
  "regex",
  "thiserror",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "ferny-config"
-version = "0.6.56"
+version = "0.6.62"
 dependencies = [
  "ferny-build",
  "ferny-core",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "ferny-core"
-version = "0.6.56"
+version = "0.6.62"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "ferny-lsp"
-version = "0.6.56"
+version = "0.6.62"
 dependencies = [
  "ferny-build",
  "serde",
@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "ferny-plugin"
-version = "0.6.56"
+version = "0.6.62"
 dependencies = [
  "ferny-core",
  "mlua",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "ferny-syntax"
-version = "0.6.56"
+version = "0.6.62"
 dependencies = [
  "ferny-core",
  "serde",
@@ -507,8 +507,6 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
- "foldhash",
- "indexmap",
  "itoa",
  "memchr",
  "serde",
@@ -631,13 +629,12 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tree-sitter"
-version = "0.27.2"
+version = "0.27.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "37b2bed8f39a73439f3b0b7ed8f452be5d2911b5e9da69d352ef113bb7448fb8"
+checksum = "8221f172d73e6d0f86fda99359d832340b3d96fa9e7a16893dd3dba485621efc"
 dependencies = [
  "cc",
  "regex",
- "serde_json",
  "streaming-iterator",
  "tree-sitter-language",
 ]

@@ -844,7 +844,7 @@ void MainWindow::createToolbar() {
         {QStringLiteral("file.new"), QStringLiteral(":/lucide/file-plus.svg")},
         {QStringLiteral("file.open"), QStringLiteral(":/lucide/folder-open.svg")},
         {QStringLiteral("file.save"), QStringLiteral(":/lucide/save.svg")},
-        {QStringLiteral("file.save_all"), QStringLiteral(":/lucide/copy.svg")},
+        {QStringLiteral("file.save_all"), QStringLiteral(":/lucide/save-all.svg")},
         {},
         {QStringLiteral("file.print"), QStringLiteral(":/lucide/printer.svg")},
         {},
@@ -2196,14 +2196,43 @@ void MainWindow::updateTabLabel(FernyEditor *editor) {
 }
 
 // The close button shows on the current tab and the one under the mouse.
+// Qt's own button is replaced once by a holder widget with a right margin, so
+// the red cancel icon does not touch the tab edge. The icon is not styled
+// through QSS: a QSS rule on QTabBar::close-button without an image hides it.
 void MainWindow::updateTabCloseButtons(int hovered) {
+    constexpr int kEdgeMargin = 6;
     QTabBar *bar = m_tabs->tabBar();
     const auto side = static_cast<QTabBar::ButtonPosition>(
         bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
     for (int index = 0; index < bar->count(); ++index) {
-        if (QWidget *button = bar->tabButton(index, side)) {
-            button->setVisible(index == bar->currentIndex() || index == hovered);
+        QWidget *holder = bar->tabButton(index, side);
+        if (!holder || !holder->property("fernyClose").toBool()) {
+            auto *box = new QWidget(bar);
+            auto *layout = new QHBoxLayout(box);
+            layout->setContentsMargins(0, 0, kEdgeMargin, 0);
+            layout->setSpacing(0);
+            auto *button = new QToolButton(box);
+            button->setIcon(QIcon(QStringLiteral(":/material-symbols/cancel.svg")));
+            button->setIconSize(QSize(14, 14));
+            button->setAutoRaise(true);
+            button->setFocusPolicy(Qt::NoFocus);
+            button->setToolTip(tr("Close"));
+            button->setAccessibleName(tr("Close tab"));
+            layout->addWidget(button);
+            box->setProperty("fernyClose", true);
+            // Qt no longer closes the tab for us once its button is replaced.
+            connect(button, &QToolButton::clicked, this, [this, bar, box, side]() {
+                for (int i = 0; i < bar->count(); ++i) {
+                    if (bar->tabButton(i, side) == box) {
+                        closeTab(i);
+                        return;
+                    }
+                }
+            });
+            bar->setTabButton(index, side, box);
+            holder = box;
         }
+        holder->setVisible(index == bar->currentIndex() || index == hovered);
     }
 }
 

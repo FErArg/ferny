@@ -42,4 +42,4 @@ Scintilla and Lexilla:
 4. Replace the directory, regenerate the manifest from `third_party/`:
    `find scintilla -type f | LC_ALL=C sort | xargs shasum -a 256 > scintilla.sha256`
 5. Update `docs/DEPENDENCIES.md` (version, archive SHA-256, cross-check) and
-   `CHANGELOG.md`; run the validation gate.
+   the changelog; run the validation gate.

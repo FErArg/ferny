@@ -82,6 +82,8 @@ qt_add_resources(ferny "ferny_images"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/arrow-left.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/arrow-right.svg"
         "${PROJECT_SOURCE_DIR}/imagenes/lucide/copy.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/lucide/save-all.svg"
+        "${PROJECT_SOURCE_DIR}/imagenes/material-symbols/cancel.svg"
 )
 
 # Interface style sheet template (v0.6.51), filled with the theme tokens

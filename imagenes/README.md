@@ -27,3 +27,10 @@ bar and About dialog. They are sourced from `https://github.com/lucide-icons/luc
 and distributed under the ISC License; see the repository-root `NOTICE`.
 Ferny vendors only the icons it currently uses. The complete icon catalog is
 available from the upstream Lucide project.
+
+Material Symbols: `material-symbols/cancel.svg` (Google, Apache License 2.0, see the
+repository-root `NOTICE`) is the tab close icon, recoloured to red (v0.6.59).
+
+Exception: `lucide/save-all.svg` is not an upstream file. It was drawn by hand
+in the Lucide style (24×24 grid, 2 px round strokes) for the toolbar's Save All
+button (v0.6.57). It is Ferny's own artwork, under the project licence.

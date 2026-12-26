@@ -17,7 +17,7 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.6.56"
+version = "0.6.62"
 # A workspace version bump changes each local package's lockfile entry. After
 # editing this value, regenerate Cargo.lock with the pinned toolchain before
 # running the gate's --locked Clippy/test commands.
@@ -32,13 +32,13 @@ publish = false
 [workspace.dependencies]
 ferny-core = { path = "crates/ferny-core" }
 ferny-agent = { path = "crates/ferny-agent" }
-agent-client-protocol = "=5.6.1"
+agent-client-protocol = "=5.9.0"
 ferny-config = { path = "crates/ferny-config" }
 ferny-syntax = { path = "crates/ferny-syntax" }
 ferny-build = { path = "crates/ferny-build" }
 ferny-lsp = { path = "crates/ferny-lsp" }
 ferny-plugin = { path = "crates/ferny-plugin" }
-cxx = "1.0.205"
+cxx = "1.0.206"
 cxx-qt = "=0.10.0"
 cxx-qt-lib = { version = "=0.10.0", default-features = false }
 cxx-qt-build = "=0.10.0"
@@ -54,7 +54,7 @@ pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["h
 spellbook = "=0.4.2"
 mlua = { version = "=0.12.3", default-features = false, features = ["lua54", "vendored"] }
 # tree-sitter (H2.2): runtime and the five grammars of plan v3.
-tree-sitter = "=0.27.2"
+tree-sitter = "=0.27.3"
 tree-sitter-c = "=0.24.2"
 tree-sitter-cpp = "=0.23.4"
 tree-sitter-rust = "=0.24.2"
